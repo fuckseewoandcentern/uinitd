@@ -1,0 +1,16 @@
+[Unit]
+Description=Nightly document backup
+Requires=cache-warmer.service
+After=cache-warmer.service local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=backup
+ExecStartPre=/usr/bin/backup-nightly --check
+ExecStart=/usr/bin/backup-nightly --run /var/cache/docs
+ExecStart=/usr/bin/backup-nightly --verify
+ExecStop=/usr/bin/backup-nightly --release
+
+[Install]
+WantedBy=multi-user.target

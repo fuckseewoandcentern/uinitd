@@ -1,0 +1,22 @@
+[Unit]
+Description=Notify gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=gateway
+Group=gateway
+Environment=GATEWAY_LISTEN=127.0.0.1:9098
+EnvironmentFile=-/etc/notify-gateway.env
+ExecStartPre=/usr/bin/notify-gateway --check
+ExecStart=/usr/bin/notify-gateway --serve
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+WatchdogSec=30
+ProtectSystem=strict
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
