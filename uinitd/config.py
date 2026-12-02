@@ -6,8 +6,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import json
 
-from unitbridge.detect import Detection, detect
-from unitbridge.model import ALL_TARGETS
+from uinitd.detect import Detection, detect
+from uinitd.i18n import t
+from uinitd.model import ALL_TARGETS
 
 
 DEFAULT_DENY = [
@@ -20,6 +21,7 @@ DEFAULT_DENY = [
     "container-getty@*.service",
     "user@*.service",
     "user-*.service",
+    "uinitd.service",
     "unitbridge.service",
     "*.mount",
     "*.socket",
@@ -44,7 +46,7 @@ class Config:
     watch: list[Path]
     enable_dirs: list[Path]
     targets: list[str] = field(default_factory=lambda: list(ALL_TARGETS))
-    state_path: Path = Path("var/unitbridge/state.json")
+    state_path: Path = Path("var/uinitd/state.json")
     deny: list[str] = field(default_factory=lambda: list(DEFAULT_DENY))
     allow: list[str] = field(default_factory=list)
     poll_seconds: float = 1.0
@@ -61,7 +63,7 @@ class Config:
 
 
 def sandbox_config(base: Path | None = None) -> Config:
-    home = (base or Path.cwd() / "var" / "unitbridge").resolve()
+    home = (base or Path.cwd() / "var" / "uinitd").resolve()
     root = home / "root"
     watch = home / "watch"
     return Config(
@@ -79,9 +81,7 @@ def sandbox_config(base: Path | None = None) -> Config:
 def system_config(detection: Detection, *, force: bool) -> Config:
     if detection.native is None and not force:
         raise SystemExit(
-            "1 号进程不是 OpenRC、runit、s6、dinit、Shepherd、finit 或 SysVinit。"
-            "直接写进系统目录会和 systemd 的 SysV 兼容层缠在一起。"
-            "先用沙箱看结果，确认后加 --force-live-paths。"
+            t("not_target_init")
         )
     native = detection.native if detection.native in {"openrc", "sysv"} else None
     watch = [Path(item) for item in SYSTEM_WATCH]
@@ -90,7 +90,7 @@ def system_config(detection: Detection, *, force: bool) -> Config:
         watch=watch,
         enable_dirs=watch,
         targets=list(ALL_TARGETS),
-        state_path=Path("/var/lib/unitbridge/state.json"),
+        state_path=Path("/var/lib/uinitd/state.json"),
         manage_live=False,
         sandbox_write=False,
         native=native,
@@ -102,7 +102,7 @@ def system_config(detection: Detection, *, force: bool) -> Config:
 def load_config(path: Path | None, *, system: bool = False, force: bool = False) -> Config:
     detection = detect()
     if path is None:
-        default_file = Path.cwd() / "unitbridge.json"
+        default_file = Path.cwd() / "uinitd.json"
         if default_file.exists():
             path = default_file
         elif system or force:
@@ -119,7 +119,7 @@ def load_config(path: Path | None, *, system: bool = False, force: bool = False)
     targets = list(data.get("targets") or ALL_TARGETS)
     unknown = [item for item in targets if item not in ALL_TARGETS]
     if unknown:
-        raise SystemExit(f"配置里有未知 init：{', '.join(unknown)}")
+        raise SystemExit(t("unknown_init_config", names=", ".join(unknown)))
     state = Path(data.get("state") or "state.json")
     if not state.is_absolute():
         state = (base / state).resolve()
@@ -128,8 +128,7 @@ def load_config(path: Path | None, *, system: bool = False, force: bool = False)
         native = detection.native
     if root.resolve() == Path("/") and detection.native is None and not force and not data.get("force_live_paths"):
         raise SystemExit(
-            "配置要把文件写到 /，但这台机器的 1 号进程不是这些 init 之一。"
-            "去掉 root，或显式加上 --force-live-paths。"
+            t("config_refuses_root")
         )
     return Config(
         root=root,
@@ -159,12 +158,12 @@ def production_document(native: str | None, targets: list[str]) -> dict:
     """Config installed onto the target machine, not the sandbox process."""
 
     return {
-        "generator": "unitbridge",
+        "generator": "uinitd",
         "root": "/",
         "watch": SYSTEM_WATCH,
         "enable_dirs": SYSTEM_WATCH,
         "targets": targets,
-        "state": "/var/lib/unitbridge/state.json",
+        "state": "/var/lib/uinitd/state.json",
         "native": native,
         "manage_live": False,
         "sandbox_write": False,

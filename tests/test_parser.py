@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from unitbridge.parser import is_template, parse_unit
+from uinitd.parser import is_template, parse_unit
 
 
 def test_quotes_prefixes_and_specifiers():
@@ -59,6 +59,6 @@ def test_template_name_and_warnings():
 
 
 def test_examples_parse():
-    root = Path(__file__).resolve().parents[1] / "unitbridge" / "examples"
+    root = Path(__file__).resolve().parents[1] / "uinitd" / "examples"
     for path in root.glob("*.service"):
         parse_unit(path.read_text(encoding="utf-8"), path.name, str(path))

@@ -1,10 +1,10 @@
 import shutil
 import subprocess
 
-from unitbridge.layout import Layout
-from unitbridge.model import service_name_of
-from unitbridge.parser import parse_unit
-from unitbridge.render import render_unit
+from uinitd.layout import Layout
+from uinitd.model import service_name_of
+from uinitd.parser import parse_unit
+from uinitd.render import render_unit
 
 
 def render(text, unit_id, enabled=True):
@@ -50,8 +50,8 @@ def test_shell_scripts_are_valid_and_quote_substitutions():
     openrc = by_target(artifacts, "openrc")
     script = next(item.content for item in openrc if item.path.endswith("/quoted"))
     assert "need net" in script
-    assert "unitbridge: generated" in script
-    assert "unitbridge-id: quoted.service" in script
+    assert "uinitd: generated" in script
+    assert "uinitd-id: quoted.service" in script
 
 
 def test_oneshot_forking_notify_and_dependencies():

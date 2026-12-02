@@ -1,9 +1,9 @@
 from pathlib import Path
 
-from unitbridge.config import Config
-from unitbridge.install import install_self, uninstall_self
-from unitbridge.reconcile import sync
-from unitbridge.state import Registry
+from uinitd.config import Config
+from uinitd.install import install_self, uninstall_self
+from uinitd.reconcile import sync
+from uinitd.state import Registry
 
 
 def config_for(tmp_path: Path) -> Config:
@@ -45,7 +45,7 @@ def test_create_update_and_delete_generated_files(tmp_path):
     assert report.state == "synced"
     script = config.root / "etc/openrc/init.d/cache-warmer"
     link = config.root / "etc/openrc/runlevels/default/cache-warmer"
-    assert "unitbridge: generated" in script.read_text(encoding="utf-8")
+    assert "uinitd: generated" in script.read_text(encoding="utf-8")
     assert link.is_symlink()
     second = sync(config, registry)
     again = next(item for item in second.reports if item.unit_id == "cache-warmer.service")
@@ -107,7 +107,7 @@ def test_template_and_deny_are_skipped(tmp_path):
     states = {item.unit_id: item.state for item in result.reports}
     assert states["queue-worker@.service"] == "skipped"
     assert states["systemd-journald.service"] == "skipped"
-    assert not list(config.root.rglob("*")) or all(path.is_dir() or "unitbridge" in path.name for path in config.root.rglob("*") if path.is_file())
+    assert not list(config.root.rglob("*")) or all(path.is_dir() or "uinitd" in path.name for path in config.root.rglob("*") if path.is_file())
     assert registry.units == {}
 
 
@@ -129,17 +129,17 @@ def test_self_install_survives_sync_and_uninstalls(tmp_path):
     registry = Registry(config.state_path)
     summary = install_self(config, registry)
     assert summary["written"]
-    assert (config.root / "usr/lib/unitbridge/run-daemon").is_file()
-    assert (config.root / "etc/dinit.d/unitbridge").is_file()
-    assert (config.root / "etc/shepherd.d/unitbridge.scm").is_file()
-    assert (config.root / "etc/finit.d/available/unitbridge.conf").is_file()
+    assert (config.root / "usr/lib/uinitd/run-daemon").is_file()
+    assert (config.root / "etc/dinit.d/uinitd").is_file()
+    assert (config.root / "etc/shepherd.d/uinitd.scm").is_file()
+    assert (config.root / "etc/finit.d/available/uinitd.conf").is_file()
     write_unit(config, "cache-warmer.service", SIMPLE)
     sync(config, registry)
-    assert (config.root / "etc/dinit.d/unitbridge").is_file()
+    assert (config.root / "etc/dinit.d/uinitd").is_file()
     removed = uninstall_self(config, registry)
     assert removed["removed"]
-    assert not (config.root / "usr/lib/unitbridge/run-daemon").exists()
-    assert not (config.root / "etc/dinit.d/unitbridge").exists()
+    assert not (config.root / "usr/lib/uinitd/run-daemon").exists()
+    assert not (config.root / "etc/dinit.d/uinitd").exists()
     assert (config.root / "etc/openrc/init.d/cache-warmer").is_file()
     purge = uninstall_self(config, registry, purge=True)
     assert "etc/openrc/init.d/cache-warmer" in purge["purged"] or not (config.root / "etc/openrc/init.d/cache-warmer").exists()

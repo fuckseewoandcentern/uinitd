@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from unitbridge.model import ALL_TARGETS
+from uinitd.i18n import t
+from uinitd.model import ALL_TARGETS
 
 
 @dataclass(frozen=True)
@@ -27,7 +28,7 @@ class Layout:
     def __post_init__(self) -> None:
         unknown = [item for item in self.targets if item not in ALL_TARGETS]
         if unknown:
-            raise ValueError(f"未知 init：{', '.join(unknown)}")
+            raise ValueError(t("unknown_init", names=", ".join(unknown)))
 
     @property
     def both_sysv_family(self) -> bool:
@@ -97,11 +98,11 @@ class Layout:
         return (f"etc/finit.d/enabled/{name}.conf", f"../available/{name}.conf")
 
 
-LOG_DIR = "var/log/unitbridge"
-SHEPHERD_LOADER = "etc/shepherd.d/unitbridge-load.scm"
+LOG_DIR = "var/log/uinitd"
+SHEPHERD_LOADER = "etc/shepherd.d/uinitd-load.scm"
 S6RC_BUNDLE_TYPE = "etc/s6-rc/source/default/type"
-S6RC_BUNDLE_MARK = "etc/s6-rc/source/default/.unitbridge"
-SELF_WRAPPER = "usr/lib/unitbridge/run-daemon"
-SELF_CONFIG = "etc/unitbridge/config.json"
+S6RC_BUNDLE_MARK = "etc/s6-rc/source/default/.uinitd"
+SELF_WRAPPER = "usr/lib/uinitd/run-daemon"
+SELF_CONFIG = "etc/uinitd/config.json"
 BUNDLE_ID = "s6-rc-bundle"
-LOADER_ID = "unitbridge-load"
+LOADER_ID = "uinitd-load"

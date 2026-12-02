@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from unitbridge.deps import DepPlan, finit_condition, openrc_after, openrc_need, plan_dependencies, sysv_facilities
-from unitbridge.layout import Layout
-from unitbridge.model import Artifact, ServiceSpec, one_line, token_safe
-from unitbridge.shellgen import (
+from uinitd.deps import DepPlan, finit_condition, openrc_after, openrc_need, plan_dependencies, sysv_facilities
+from uinitd.i18n import t
+from uinitd.layout import Layout
+from uinitd.model import Artifact, ServiceSpec, one_line, token_safe
+from uinitd.shellgen import (
     args_are_safe,
     assignment,
     dinit_command,
@@ -62,7 +63,7 @@ def _render_target(
         return _shepherd(spec, layout, plan, digest), []
     if target == "finit":
         return _finit(spec, layout, plan, digest), []
-    return [], [f"未知目标 {target}"]
+    return [], [t("unknown_target", target=target)]
 
 
 def _art(target: str, path: str, content: str, *, executable: bool = False, markerless: bool = False) -> Artifact:
@@ -103,10 +104,10 @@ def _openrc(spec: ServiceSpec, layout: Layout, plan: DepPlan, digest: str) -> li
             lines.append("command_background=false")
         elif spec.restart == "no":
             lines.append("command_background=true")
-            lines.append(assignment("pidfile", f"/run/unitbridge/{name}.pid"))
+            lines.append(assignment("pidfile", f"/run/uinitd/{name}.pid"))
         else:
             lines.append("supervisor=supervise-daemon")
-            lines.append(assignment("pidfile", f"/run/unitbridge/{name}.pid"))
+            lines.append(assignment("pidfile", f"/run/uinitd/{name}.pid"))
             if spec.restart_sec is not None:
                 lines.append(f"respawn_delay={_seconds(spec.restart_sec)}")
             lines.append("respawn_max=0" if spec.restart == "always" else "respawn_max=10")
@@ -142,7 +143,7 @@ def _openrc(spec: ServiceSpec, layout: Layout, plan: DepPlan, digest: str) -> li
                 artifacts.append(_art("openrc", stop_rel, stop, executable=True))
                 lines += ["", "stop() {", '    ebegin "Stopping $name"', f"    /bin/sh {sh_quote('/' + stop_rel)}", "    eend $?", "}"]
         else:
-            pid = f"/run/unitbridge/{name}.pid"
+            pid = f"/run/uinitd/{name}.pid"
             lines.append(assignment("pidfile", pid))
             stop_line = "    true"
             if spec.stop or spec.stop_post:
@@ -188,7 +189,7 @@ def _openrc(spec: ServiceSpec, layout: Layout, plan: DepPlan, digest: str) -> li
             "}",
         ]
     elif is_sighup_reload(spec):
-        lines += ["", "# ExecReload 是 SIGHUP。对正在运行的进程发 SIGHUP 即可。"]
+        lines += ["", "# " + t("reload_is_hup")]
     text = "\n".join(lines) + "\n"
     artifacts.insert(0, _art("openrc", layout.openrc_script(name), text, executable=True))
     if spec.enabled:
@@ -236,11 +237,11 @@ def _openrc_prepare(spec: ServiceSpec) -> list[str]:
         if spec.user:
             owner = f" -o {sh_quote(spec.user + (':' + spec.group if spec.group else ''))}"
         lines.append(f"    checkpath -d -m 0755{owner} {sh_quote(directory)} 2>/dev/null || mkdir -p {sh_quote(directory)}")
-    lines.append("    checkpath -d -m 0755 /run/unitbridge 2>/dev/null || mkdir -p /run/unitbridge")
-    lines.append("    checkpath -d -m 0755 /var/log/unitbridge 2>/dev/null || mkdir -p /var/log/unitbridge")
+    lines.append("    checkpath -d -m 0755 /run/uinitd 2>/dev/null || mkdir -p /run/uinitd")
+    lines.append("    checkpath -d -m 0755 /var/log/uinitd 2>/dev/null || mkdir -p /var/log/uinitd")
     for path, optional in spec.environment_files:
         flag = "1" if optional else "0"
-        lines.append(f"    unitbridge_load_env {sh_quote(path)} {flag} || return 1")
+        lines.append(f"    uinitd_load_env {sh_quote(path)} {flag} || return 1")
     if not lines:
         lines.append("    :")
     return lines
@@ -280,12 +281,12 @@ def _sysv(spec: ServiceSpec, layout: Layout, plan: DepPlan, digest: str) -> list
         "set -u",
     ]
     if spec.environment_files:
-        from unitbridge.shellgen import render_env_loader
+        from uinitd.shellgen import render_env_loader
 
         lines.extend(render_env_loader())
     lines += [
         f"NAME={sh_quote(name)}",
-        f"PIDFILE={sh_quote(spec.pid_file or f'/run/unitbridge/{name}.pid')}",
+        f"PIDFILE={sh_quote(spec.pid_file or f'/run/uinitd/{name}.pid')}",
         f"LOG={sh_quote(log_path(name))}",
     ]
     if spec.user:
@@ -297,7 +298,7 @@ def _sysv(spec: ServiceSpec, layout: Layout, plan: DepPlan, digest: str) -> list
     lines += [
         "",
         "do_start() {",
-        "    mkdir -p /run/unitbridge /var/log/unitbridge",
+        "    mkdir -p /run/uinitd /var/log/uinitd",
     ]
     for directory in spec.runtime_dirs + spec.state_dirs + spec.cache_dirs + spec.log_dirs:
         lines.append(f"    mkdir -p {sh_quote(directory)}")
@@ -312,14 +313,14 @@ def _sysv(spec: ServiceSpec, layout: Layout, plan: DepPlan, digest: str) -> list
         lines.append(f"    export {key}={sh_quote(value)}")
     for path, optional in spec.environment_files:
         flag = "1" if optional else "0"
-        lines.append(f"    unitbridge_load_env {sh_quote(path)} {flag} || return 1")
+        lines.append(f"    uinitd_load_env {sh_quote(path)} {flag} || return 1")
     if spec.working_directory and not spec.working_directory_optional:
         lines.append(f"    cd {sh_quote(spec.working_directory)} || return 1")
     if spec.oneshot:
         for command in spec.conditions + spec.pre + spec.commands + spec.post:
             lines.append(f"    {_sysv_run(spec, command)} || return $?")
         if spec.remain_after_exit:
-            lines.append(f"    mkdir -p /run/unitbridge && touch {sh_quote('/run/unitbridge/' + name + '.stamp')}")
+            lines.append(f"    mkdir -p /run/uinitd && touch {sh_quote('/run/uinitd/' + name + '.stamp')}")
         lines.append("    return 0")
     else:
         for command in spec.conditions + spec.pre:
@@ -331,7 +332,7 @@ def _sysv(spec: ServiceSpec, layout: Layout, plan: DepPlan, digest: str) -> list
     for command in spec.stop:
         lines.append(f"    {_sysv_run(spec, command)} || true")
     if spec.oneshot:
-        lines.append(f"    rm -f {sh_quote('/run/unitbridge/' + name + '.stamp')}")
+        lines.append(f"    rm -f {sh_quote('/run/uinitd/' + name + '.stamp')}")
     else:
         lines.append('    if command -v start-stop-daemon >/dev/null 2>&1; then')
         lines.append('        start-stop-daemon --stop --oknodo --pidfile "$PIDFILE" --retry TERM/10/KILL/5')
@@ -348,7 +349,7 @@ def _sysv(spec: ServiceSpec, layout: Layout, plan: DepPlan, digest: str) -> list
         "do_status() {",
     ]
     if spec.oneshot and spec.remain_after_exit:
-        lines.append(f"    [ -f {sh_quote('/run/unitbridge/' + name + '.stamp')} ]")
+        lines.append(f"    [ -f {sh_quote('/run/uinitd/' + name + '.stamp')} ]")
     else:
         lines += [
             '    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then',
@@ -513,8 +514,8 @@ def _dinit(spec: ServiceSpec, layout: Layout, plan: DepPlan, digest: str) -> lis
     for note in plan.notes:
         lines.append(f"# {note}")
     if "net" in plan.facilities or "net-online" in plan.facilities:
-        lines.append("# 网络依赖没有写成 depends-on，避免引用一台机器上不存在的服务名。")
-        lines.append("# 如果你的 dinit 有网络服务，加上 depends-on: 那个名字。")
+        lines.append("# " + t("dinit_network_comment"))
+        lines.append("# " + t("dinit_network_hint"))
     if spec.oneshot:
         lines.append("type = scripted")
         lines.append("restart = false")
@@ -523,7 +524,7 @@ def _dinit(spec: ServiceSpec, layout: Layout, plan: DepPlan, digest: str) -> lis
         if spec.pid_file:
             lines.append(f"pid-file = {dinit_quote(spec.pid_file)}")
         else:
-            lines.append("# Type=forking 但没有 PIDFile，dinit 无法监督 fork 之后的进程。")
+            lines.append("# " + t("dinit_fork_no_pid"))
     else:
         lines.append("type = process")
     if use_wrapper:
@@ -544,7 +545,7 @@ def _dinit(spec: ServiceSpec, layout: Layout, plan: DepPlan, digest: str) -> lis
     if spec.user and not use_wrapper:
         lines.append(f"run-as = {dinit_quote(spec.user)}")
         if spec.group:
-            lines.append("# dinit 的 run-as 使用该用户的主组，Group= 不能单独指定。")
+            lines.append("# " + t("dinit_group"))
     if spec.environment and not use_wrapper:
         env_lines = [*marker(spec, "dinit", digest)]
         for key, value in spec.environment:
@@ -580,7 +581,7 @@ def _dinit(spec: ServiceSpec, layout: Layout, plan: DepPlan, digest: str) -> lis
     if spec.stop and not use_wrapper and len(spec.stop) == 1 and token_safe(spec.stop[0].executable):
         lines.append(f"stop-command = {dinit_command(spec.stop[0].argv)}")
     elif spec.stop and not use_wrapper:
-        warnings.append("ExecStop 太复杂，没有写入 dinit 的 stop-command")
+        warnings.append(t("execstop_complex"))
     for dependency in plan.hard:
         lines.append(f"depends-on: {dependency}")
     for dependency in plan.soft:
@@ -588,7 +589,7 @@ def _dinit(spec: ServiceSpec, layout: Layout, plan: DepPlan, digest: str) -> lis
     for dependency in plan.before:
         lines.append(f"before: {dependency}")
     for warning in warnings:
-        lines.append(f"# unitbridge-warn: {warning}")
+        lines.append(f"# uinitd-warn: {warning}")
     content = "\n".join(lines) + "\n"
     artifacts = [_art("dinit", layout.dinit_service(name), content)]
     if use_wrapper:
@@ -801,7 +802,7 @@ def _finit(spec: ServiceSpec, layout: Layout, plan: DepPlan, digest: str) -> lis
     for note in plan.notes:
         header.append(f"# {note}")
     if spec.enabled is False:
-        header.append("# 未启用：没有放进 /etc/finit.d/enabled。")
+        header.append("# " + t("finit_disabled"))
     content = "\n".join(header) + "\n" + stanza + "\n"
     artifacts.insert(0, _art("finit", layout.finit_available(name), content))
     if spec.enabled:

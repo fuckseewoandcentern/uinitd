@@ -31,6 +31,11 @@ class Registry:
         self.units = dict(data.get("units") or {})
         self.managed = dict(data.get("managed") or {})
         self.extras = dict(data.get("extras") or {})
+        legacy = self.managed.pop("unitbridge.service", None)
+        if legacy and "uinitd.service" not in self.managed:
+            legacy["unit_id"] = "uinitd.service"
+            legacy["service_name"] = "uinitd"
+            self.managed["uinitd.service"] = legacy
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

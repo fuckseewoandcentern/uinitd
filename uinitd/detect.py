@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from uinitd.i18n import t
+
 
 NATIVE = {
     "openrc-init": "openrc",
@@ -35,19 +37,19 @@ def detect(comm: str | None = None, cmdline: str | None = None) -> Detection:
     name = comm.strip() or "unknown"
     lowered = f"{name} {cmdline}".lower()
     if "systemd" in lowered:
-        return Detection(name if name != "unknown" else "systemd", None, "pid 1 是 systemd，转换结果默认写到沙箱")
+        return Detection(name if name != "unknown" else "systemd", None, t("pid1_systemd"))
     if name in NATIVE and NATIVE[name]:
         native = NATIVE[name]
         if native == "s6" and Path("/run/s6-rc").exists():
             native = "s6-rc"
-        return Detection(name, native, f"pid 1 是 {name}")
+        return Detection(name, native, t("pid1_is", name=name))
     if Path("/run/openrc").is_dir() or Path("/sbin/openrc-run").exists() and "openrc" in lowered:
-        return Detection(name, "openrc", "检测到 OpenRC")
+        return Detection(name, "openrc", t("detected_openrc"))
     if Path("/run/dinit.sock").exists() or Path("/run/dinit/control").exists():
-        return Detection(name, "dinit", "检测到 dinit")
+        return Detection(name, "dinit", t("detected_dinit"))
     if Path("/etc/inittab").exists() and name == "init" and "systemd" not in lowered:
-        return Detection("sysvinit", "sysv", "pid 1 是传统 init")
-    return Detection(name, None, "没有认出正在运行的目标 init")
+        return Detection("sysvinit", "sysv", t("pid1_sysv"))
+    return Detection(name, None, t("pid1_unknown"))
 
 
 def _read(path: str) -> str:

@@ -10,10 +10,11 @@ from pathlib import Path
 import os
 import tempfile
 
-from unitbridge.model import Artifact
+from uinitd.model import Artifact
 
 
-MARKER = "unitbridge: generated"
+MARKER = "uinitd: generated"
+LEGACY_MARKER = "unitbridge: generated"
 
 
 class StorageError(ValueError):
@@ -49,18 +50,23 @@ def marker_info(path: Path) -> dict[str, str]:
 
 
 def parse_marker(text: str) -> dict[str, str]:
-    if MARKER not in text[:4000]:
+    head = text[:4000]
+    if MARKER not in head and LEGACY_MARKER not in head:
         return {}
     info = {"generated": "1"}
     for line in text.splitlines()[:40]:
-        index = line.find("unitbridge-")
+        index = line.find("uinitd-")
+        legacy = line.find("unitbridge-")
+        if index < 0 or (legacy >= 0 and (index < 0 or legacy < index)):
+            index = legacy
         if index < 0:
             continue
         token = line[index:].strip()
         if ":" not in token:
             continue
         key, value = token.split(":", 1)
-        info[key.removeprefix("unitbridge-").strip()] = value.strip()
+        key = key.removeprefix("uinitd-").removeprefix("unitbridge-").strip()
+        info[key] = value.strip()
     return info
 
 

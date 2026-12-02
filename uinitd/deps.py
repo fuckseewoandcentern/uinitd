@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from unitbridge.model import ServiceSpec
+from uinitd.i18n import t
+from uinitd.model import ServiceSpec
 
 
 NET_HARD = {"network-online.target", "systemd-networkd-wait-online.service"}
@@ -89,7 +90,7 @@ def plan_dependencies(spec: ServiceSpec, names: dict[str, str]) -> DepPlan:
             key = _unit_key(raw)
             service = names.get(key)
             if not service or service == spec.service_name:
-                plan.notes.append(f"{raw} 没有一起转换，不写成硬依赖")
+                plan.notes.append(t("dep_not_converted", name=raw))
                 continue
             if kind == "hard":
                 if service not in seen_hard:

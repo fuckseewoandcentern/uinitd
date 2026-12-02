@@ -9,12 +9,13 @@ import json
 import os
 import re
 
-from unitbridge.engine import EXAMPLES, Engine
-from unitbridge.fsio import safe_path
-from unitbridge.layout import Layout
-from unitbridge.model import TARGET_LABELS, service_name_of
-from unitbridge.parser import parse_unit
-from unitbridge.render import render_unit
+from uinitd.engine import EXAMPLES, Engine
+from uinitd.i18n import bind_request_lang, current_lang, t, unbind_request_lang
+from uinitd.fsio import safe_path
+from uinitd.layout import Layout
+from uinitd.model import TARGET_LABELS, service_name_of
+from uinitd.parser import parse_unit
+from uinitd.render import render_unit
 
 
 ASSET = Path(__file__).resolve().parent / "assets" / "index.html"
@@ -26,12 +27,12 @@ def serve(engine: Engine, host: str, port: int) -> None:
     handler = lambda *args, **kwargs: Handler(engine, *args, **kwargs)  # noqa: E731
     server = ThreadingHTTPServer((host, port), handler)
     server.engine = engine  # type: ignore[attr-defined]
-    print(f"页面 http://127.0.0.1:{port}")
+    print(t("page_at", port=port))
     server.serve_forever()
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "unitbridge"
+    server_version = "uinitd"
 
     def __init__(self, engine: Engine, *args, **kwargs) -> None:
         self.engine = engine
@@ -40,7 +41,17 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
         return
 
+    def _call(self, method) -> None:
+        token = bind_request_lang(self.headers.get("Accept-Language"))
+        try:
+            method()
+        finally:
+            unbind_request_lang(token)
+
     def do_GET(self) -> None:  # noqa: N802
+        self._call(self._get)
+
+    def _get(self) -> None:
         path = urlparse(self.path).path
         if path == "/":
             self._html()
@@ -60,19 +71,22 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/units/"):
             unit_id = unquote(path[len("/api/units/") :])
             if not UNIT_NAME.fullmatch(unit_id):
-                self._error(400, "单元名不合法")
+                self._error(400, t("bad_unit_name"))
                 return
             report = self._find(unit_id)
             if report is None:
-                self._error(404, "没有这个单元")
+                self._error(404, t("unit_missing"))
                 return
             self._json(detail(self.engine, report))
             return
-        self._error(404, "没有这个页面")
+        self._error(404, t("page_missing"))
 
     def do_POST(self) -> None:  # noqa: N802
+        self._call(self._post)
+
+    def _post(self) -> None:
         if not self._same_origin():
-            self._error(403, "跨站请求被拒绝")
+            self._error(403, t("cross_site"))
             return
         path = urlparse(self.path).path
         try:
@@ -104,10 +118,10 @@ class Handler(BaseHTTPRequestHandler):
                 name = str(body.get("name") or "")
                 content = str(body.get("content") or "")
                 if not UNIT_NAME.fullmatch(name):
-                    self._error(400, "单元名需要像 cache-warmer.service 这样")
+                    self._error(400, t("unit_name_shape"))
                     return
                 if not content.strip():
-                    self._error(400, "单元内容是空的")
+                    self._error(400, t("empty_unit"))
                     return
                 self.engine.write_unit(name, content)
                 self.engine.sync_once()
@@ -122,19 +136,22 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self._error(400, str(exc))
             return
-        self._error(404, "没有这个接口")
+        self._error(404, t("no_such_api"))
 
     def do_DELETE(self) -> None:  # noqa: N802
+        self._call(self._delete)
+
+    def _delete(self) -> None:
         if not self._same_origin():
-            self._error(403, "跨站请求被拒绝")
+            self._error(403, t("cross_site"))
             return
         path = urlparse(self.path).path
         if not path.startswith("/api/units/"):
-            self._error(404, "没有这个接口")
+            self._error(404, t("no_such_api"))
             return
         unit_id = unquote(path[len("/api/units/") :])
         if not UNIT_NAME.fullmatch(unit_id):
-            self._error(400, "单元名不合法")
+            self._error(400, t("bad_unit_name"))
             return
         try:
             self._require_sandbox()
@@ -160,7 +177,7 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     def _self_payload(self) -> dict:
-        record = self.engine.registry.managed.get("unitbridge.service") or {}
+        record = self.engine.registry.managed.get("uinitd.service") or {}
         files = []
         for item in record.get("files") or []:
             files.append(
@@ -173,14 +190,15 @@ class Handler(BaseHTTPRequestHandler):
             )
         return {
             "installed": bool(record),
-            "serviceName": "unitbridge",
-            "description": "盯着 systemd 单元目录，生成并删除对应的 init 服务",
+            "serviceName": "uinitd",
+            "description": t("self_blurb"),
             "files": files,
             "exampleDir": str(EXAMPLES),
         }
 
     def _html(self) -> None:
-        data = ASSET.read_bytes()
+        lang = current_lang()
+        data = ASSET.read_text(encoding="utf-8").replace("__UINITD_LANG__", lang, 1).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -211,18 +229,18 @@ class Handler(BaseHTTPRequestHandler):
     def _read_json(self, allow_empty: bool = False) -> dict:
         if self.headers.get("Content-Type", "").split(";")[0].strip() not in {"application/json", ""}:
             if not allow_empty:
-                raise ValueError("需要 application/json")
+                raise ValueError(t("need_json"))
         length = int(self.headers.get("Content-Length") or 0)
         if length > MAX_BODY:
-            raise ValueError("内容超过 256KB")
+            raise ValueError(t("too_large"))
         raw = self.rfile.read(length) if length else b""
         if len(raw) > MAX_BODY:
-            raise ValueError("内容超过 256KB")
+            raise ValueError(t("too_large"))
         if not raw:
             return {}
         data = json.loads(raw.decode("utf-8"))
         if not isinstance(data, dict):
-            raise ValueError("需要一个 JSON 对象")
+            raise ValueError(t("need_object"))
         return data
 
     def _same_origin(self) -> bool:
@@ -235,7 +253,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _require_sandbox(self) -> None:
         if not self.engine.config.sandbox_write:
-            raise PermissionError("系统模式下页面不能改单元，只能查看")
+            raise PermissionError(t("system_page_readonly"))
 
 
 def summary(report) -> dict:
@@ -288,9 +306,9 @@ def detail(engine: Engine, report) -> dict:
 
 def preview(engine: Engine, name: str, content: str) -> dict:
     if not UNIT_NAME.fullmatch(name):
-        raise ValueError("单元名需要像 cache-warmer.service 这样")
+        raise ValueError(t("unit_name_shape"))
     if len(content.encode("utf-8")) > MAX_BODY:
-        raise ValueError("内容超过 256KB")
+        raise ValueError(t("too_large"))
     spec = parse_unit(content, name, f"preview:{name}")
     spec.service_name = service_name_of(name)
     spec.enabled = bool(spec.wanted_by or spec.required_by)
@@ -299,7 +317,7 @@ def preview(engine: Engine, name: str, content: str) -> dict:
     return {
         "id": name,
         "state": "preview",
-        "message": "只是预览，没有写入",
+        "message": t("preview_only"),
         "enabled": spec.enabled,
         "warnings": warnings,
         "source": "preview",

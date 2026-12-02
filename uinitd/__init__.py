@@ -2,4 +2,4 @@
 
 __version__ = "1.0.0"
 
-GENERATOR_VERSION = "1"
+GENERATOR_VERSION = "2"

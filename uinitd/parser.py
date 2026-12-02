@@ -1,4 +1,4 @@
-"""Parse the subset of systemd unit files Unitbridge can translate."""
+"""Parse the subset of systemd unit files Uinitd can translate."""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ from pathlib import Path
 import re
 import socket
 
-from unitbridge.model import (
+from uinitd.i18n import join, t
+from uinitd.model import (
     IDENT,
     Command,
     ServiceSpec,
@@ -264,10 +265,10 @@ def parse_sections(text: str) -> tuple[dict[str, list[tuple[str, str]]], list[st
             sections.setdefault(current, [])
             continue
         if current is None:
-            warnings.append(f"节外的行被忽略：{stripped[:80]}")
+            warnings.append(t("outside_section", line=stripped[:80]))
             continue
         if "=" not in stripped:
-            warnings.append(f"无法解析的行：{stripped[:80]}")
+            warnings.append(t("bad_line", line=stripped[:80]))
             continue
         key, value = stripped.split("=", 1)
         sections[current].append((key.strip(), value.strip()))
@@ -346,12 +347,12 @@ class SpecContext:
         }
         if code in {"u", "h", "g"} and code not in self._warned:
             self._warned.add(code)
-            self.warnings.append("说明符 %u、%h、%g 按系统实例解释（root / /root）")
+            self.warnings.append(t("specifier_root"))
         if code in table:
             return table[code]
         if code not in self._warned:
             self._warned.add(code)
-            self.warnings.append(f"说明符 %{code} 没有展开")
+            self.warnings.append(t("specifier_unknown", code=code))
         return "%" + code
 
 
@@ -422,12 +423,12 @@ def parse_command(value: str, warnings: list[str]) -> Command | None:
         return None
     flags, executable = _peel_prefixes(words[0])
     if not executable:
-        warnings.append(f"空的命令被忽略：{value[:80]}")
+        warnings.append(t("empty_command", line=value[:80]))
         return None
     rest = words[1:]
     if flags["argv0"]:
         if not rest:
-            warnings.append(f"@ 前缀缺少 argv0：{value[:80]}")
+            warnings.append(t("missing_argv0", line=value[:80]))
             argv = [executable]
         else:
             argv = rest
@@ -435,9 +436,9 @@ def parse_command(value: str, warnings: list[str]) -> Command | None:
         argv = [executable, *rest]
     privileged = flags["privileged"] or flags["bang"] == 1
     if flags["bang"]:
-        warnings.append("命令前缀 ! / !! 只做了近似：单个 ! 按 root 执行")
+        warnings.append(t("bang_prefix"))
     if flags["colon"]:
-        warnings.append("命令前缀 : 没有额外效果")
+        warnings.append(t("colon_prefix"))
     return Command(
         executable=executable,
         argv=argv,
@@ -515,7 +516,7 @@ def normalize_restart(value: str | None, warnings: list[str]) -> str:
         return "always"
     if text in {"on-failure", "on-abnormal", "on-watchdog", "on-abort"}:
         return "on-failure"
-    warnings.append(f"Restart={value} 按 on-failure 处理")
+    warnings.append(t("restart_fallback", value=value))
     return "on-failure"
 
 
@@ -525,7 +526,7 @@ def normalize_type(value: str | None, has_bus: bool, warnings: list[str]) -> str
     text = value.strip().lower()
     if text in {"simple", "exec", "forking", "oneshot", "notify", "dbus", "idle"}:
         return text
-    warnings.append(f"Type={value} 不认识，按 simple 处理")
+    warnings.append(t("type_fallback", value=value))
     return "simple"
 
 
@@ -533,7 +534,7 @@ def parse_unit(text: str, unit_id: str, source: str) -> ServiceSpec:
     sections, warnings = parse_sections(text)
     for name in sections:
         if name not in {"Unit", "Service", "Install"}:
-            warnings.append(f"节 [{name}] 不会翻译")
+            warnings.append(t("section_ignored", name=name))
     context = SpecContext(unit_id, warnings)
     unit = sections.get("Unit", [])
     service = sections.get("Service", [])
@@ -553,13 +554,13 @@ def parse_unit(text: str, unit_id: str, source: str) -> ServiceSpec:
     bus_name = last_of(service, "BusName")
     service_type = normalize_type(last_of(service, "Type"), bool(bus_name), warnings)
     if service_type == "dbus":
-        warnings.append("Type=dbus 只按普通进程翻译，不会接管总线名")
+        warnings.append(t("type_dbus"))
     if service_type == "notify":
-        warnings.append("Type=notify 只有 finit 能接 sd_notify，其余 init 按前台进程监督")
+        warnings.append(t("type_notify"))
     if service_type == "idle":
-        warnings.append("Type=idle 按 simple 处理")
+        warnings.append(t("type_idle"))
     if service_type == "forking":
-        warnings.append("Type=forking 在 runit、s6、Shepherd 下不可靠，优先改成前台运行")
+        warnings.append(t("type_forking"))
 
     def commands(key: str) -> list[Command]:
         parsed: list[Command] = []
@@ -574,7 +575,7 @@ def parse_unit(text: str, unit_id: str, source: str) -> ServiceSpec:
     group = last_of(service, "Group")
     dynamic_user = parse_bool(last_of(service, "DynamicUser"))
     if dynamic_user:
-        warnings.append("DynamicUser 不会创建临时账号，User= 以外的动态用户被忽略")
+        warnings.append(t("dynamic_user"))
         if not user:
             user = None
     if user:
@@ -593,15 +594,15 @@ def parse_unit(text: str, unit_id: str, source: str) -> ServiceSpec:
 
     kill_mode = last_of(service, "KillMode")
     if kill_mode and kill_mode.strip().lower() not in {"control-group", "mixed", "process"}:
-        warnings.append(f"KillMode={kill_mode} 不会翻译")
+        warnings.append(t("killmode", value=kill_mode))
 
     if last_of(service, "WatchdogSec"):
-        warnings.append("WatchdogSec 没有对应的看门狗，已忽略")
+        warnings.append(t("watchdog"))
 
     nice_raw = last_of(service, "Nice")
     nice = int(nice_raw) if nice_raw and nice_raw.lstrip("-").isdigit() else None
     if nice_raw and nice is None:
-        warnings.append(f"Nice={nice_raw} 无法解析")
+        warnings.append(t("nice_bad", value=nice_raw))
 
     oom_raw = last_of(service, "OOMScoreAdjust")
     oom = int(oom_raw) if oom_raw and oom_raw.lstrip("-").isdigit() else None
@@ -656,11 +657,11 @@ def parse_unit(text: str, unit_id: str, source: str) -> ServiceSpec:
         warnings=warnings,
     )
     if values_of(service, "ConfigurationDirectory", "split"):
-        warnings.append("ConfigurationDirectory 不会自动创建")
+        warnings.append(t("config_dir"))
     if spec.conflicts:
-        warnings.append("Conflicts= 只写进注释，不会去停别的服务")
+        warnings.append(t("conflicts"))
     if spec.conditions:
-        warnings.append("ExecCondition 会在启动脚本里先跑，失败则放弃启动")
+        warnings.append(t("exec_condition"))
 
     seen: set[str] = set()
     condition_keys: list[str] = []
@@ -683,13 +684,13 @@ def parse_unit(text: str, unit_id: str, source: str) -> ServiceSpec:
                 continue
             unknown.append(key)
     if condition_keys:
-        warnings.append("条件 " + "、".join(condition_keys) + " 不会翻译，服务会无条件启动")
+        warnings.append(t("conditions", names=join(condition_keys)))
     if sandbox_hits:
-        warnings.append("沙箱与资源限制没有对应项：" + "、".join(sandbox_hits))
+        warnings.append(t("sandbox_keys", names=join(sandbox_hits)))
     if unknown:
-        warnings.append("还有这些指令没有翻译：" + "、".join(unknown))
+        warnings.append(t("unknown_keys", names=join(unknown)))
     if not spec.commands and not spec.pre:
-        warnings.append("没有 ExecStart，不会生成服务")
+        warnings.append(t("no_execstart_warn"))
     return spec
 
 

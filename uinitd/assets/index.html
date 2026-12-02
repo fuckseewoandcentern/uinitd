@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-Hans">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Unitbridge</title>
+<title>Uinitd</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2314170f'/%3E%3Cpath d='M8 20 V12 h6 M18 12 v8 h6' stroke='%23dff25a' stroke-width='2.4' fill='none'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -207,60 +207,124 @@
 <div class="wrap">
   <header>
     <p class="kicker">systemd → init</p>
-    <h1>Unitbridge</h1>
-    <p class="lede">盯着 systemd 的 <span class="mono">.service</span> 文件，生成 OpenRC、runit、SysVinit、s6、s6-rc、dinit、GNU Shepherd 和 finit 的对应服务。源文件还在，生成的服务就留着；源文件删了，对应的服务一起删掉。本程序自己也会写成这些 init 的服务。</p>
+    <h1>Uinitd</h1>
+    <p class="lede" data-i18n="lede">Uinitd watches systemd <span class="mono">.service</span> files and writes the matching OpenRC, runit, SysVinit, s6, s6-rc, dinit, GNU Shepherd, and finit services. The generated service stays while the source file stays. When the source file is deleted, the generated service is deleted too. Uinitd also installs itself under each of those inits.</p>
     <div class="stats" id="stats"></div>
     <p class="banner" id="error" hidden></p>
   </header>
   <div class="panes" role="tablist">
-    <button class="tab" data-pane="units" type="button">单元</button>
-    <button class="tab" data-pane="preview" type="button">脚本</button>
-    <button class="tab" data-pane="log" type="button">记录</button>
+    <button class="tab" data-pane="units" data-i18n="pane_units" type="button">Units</button>
+    <button class="tab" data-pane="preview" data-i18n="pane_scripts" type="button">Scripts</button>
+    <button class="tab" data-pane="log" data-i18n="pane_log" type="button">Log</button>
   </div>
   <div class="layout">
     <section class="panel show" id="pane-units" data-pane="units">
       <div class="list-head">
-        <h2>单元</h2>
+        <h2 data-i18n="pane_units">Units</h2>
         <div class="tools">
-          <button class="mini" id="sync" type="button">重新扫描</button>
-          <button class="mini" id="restore" type="button">恢复示例</button>
+          <button class="mini" id="sync" data-i18n="rescan" type="button">Rescan</button>
+          <button class="mini" id="restore" data-i18n="restore" type="button">Restore examples</button>
         </div>
       </div>
-      <input class="search" id="filter" type="text" placeholder="过滤名称或说明" aria-label="过滤单元">
-      <ul class="units" id="units"><li class="empty">正在读取单元…</li></ul>
+      <input class="search" id="filter" type="text" data-i18n-placeholder="filter" placeholder="Filter by name or description" aria-label="Filter units">
+      <ul class="units" id="units"><li class="empty" data-i18n="loading">Loading units…</li></ul>
     </section>
     <section class="panel preview" id="pane-preview" data-pane="preview">
       <div class="preview-head">
-        <h2 id="preview-title">脚本</h2>
+        <h2 id="preview-title" data-i18n="pane_scripts">Scripts</h2>
         <div class="tools" id="preview-actions"></div>
       </div>
       <div class="tabs" id="tabs" role="tablist"></div>
-      <div id="preview-body"><p class="empty">选左边的一个单元，看它在八种 init 里变成什么。</p></div>
+      <div id="preview-body"><p class="empty" data-i18n="pick_unit">Choose a unit to see how it looks under each init.</p></div>
     </section>
     <aside class="panel log" id="pane-log" data-pane="log">
-      <div class="log-head"><h2>记录</h2></div>
+      <div class="log-head"><h2 data-i18n="pane_log">Log</h2></div>
       <ul class="events" id="events"></ul>
     </aside>
   </div>
   <section class="panel composer" id="pane-compose">
     <div class="list-head">
-      <h2>试一份单元</h2>
+      <h2 data-i18n="try_unit">Try a unit</h2>
       <div class="tools">
-        <button class="ghost" id="fill" type="button">填入例子</button>
-        <button class="ghost" id="preview-btn" type="button">只预览</button>
-        <button class="solid" id="save-btn" type="button">写入沙箱</button>
+        <button class="ghost" id="fill" data-i18n="fill_example" type="button">Fill example</button>
+        <button class="ghost" id="preview-btn" data-i18n="preview_only" type="button">Preview only</button>
+        <button class="solid" id="save-btn" data-i18n="write_sandbox" type="button">Write to sandbox</button>
       </div>
     </div>
     <div class="composer-grid">
-      <input id="unit-name" type="text" value="edge-router.service" aria-label="单元文件名">
-      <textarea id="unit-body" aria-label="单元内容"></textarea>
+      <input id="unit-name" type="text" value="edge-router.service" data-i18n-placeholder="unit_filename" placeholder="Unit file name" aria-label="Unit file name">
+      <textarea id="unit-body" data-i18n-placeholder="unit_body" placeholder="Unit file" aria-label="Unit file"></textarea>
     </div>
   </section>
-  <p class="foot">OpenRC 和 SysVinit 都要用 <span class="mono">/etc/init.d</span>，所以同时生成时分开存放。socket 激活、大部分 Protect* / SystemCallFilter 不会翻译。Type=notify 只有 finit 接 sd_notify，其余按普通进程监督，并在脚本里写明。</p>
+  <p class="foot" data-i18n="footnote">OpenRC and SysVinit both use /etc/init.d, so they are stored apart when both are generated. Socket activation and most Protect* / SystemCallFilter settings are not translated. Only finit speaks sd_notify; the others supervise Type=notify as a normal process and say so in the script.</p>
 </div>
 <script>
+const LANG = "__UINITD_LANG__";
+const UI = {
+  en: {
+    lede: "Uinitd watches systemd .service files and writes the matching OpenRC, runit, SysVinit, s6, s6-rc, dinit, GNU Shepherd, and finit services. The generated service stays while the source file stays. When the source file is deleted, the generated service is deleted too. Uinitd also installs itself under each of those inits.",
+    pane_units: "Units", pane_scripts: "Scripts", pane_log: "Log",
+    rescan: "Rescan", restore: "Restore examples", filter: "Filter by name or description",
+    loading: "Loading units…", pick_unit: "Choose a unit to see how it looks under each init.",
+    try_unit: "Try a unit", fill_example: "Fill example", preview_only: "Preview only", write_sandbox: "Write to sandbox",
+    unit_filename: "Unit file name", unit_body: "Unit file",
+    footnote: "OpenRC and SysVinit both use /etc/init.d, so they are stored apart when both are generated. Socket activation and most Protect* / SystemCallFilter settings are not translated. Only finit speaks sd_notify; the others supervise Type=notify as a normal process and say so in the script.",
+    tab_source: "Source", tab_self: "Itself",
+    self_name: "uinitd itself", installed: "Installed", not_installed: "Not installed",
+    self_hint: "One service definition for each init. Deleting a source unit does not remove this one.",
+    state_synced: "Synced", state_updated: "Updated", state_skipped: "Skipped", state_conflict: "Conflict", state_error: "Error", state_preview: "Preview", state_template: "Template",
+    mode_sandbox: "Sandbox", mode_system: "System paths", mode_staging: "Staging directory",
+    pid1: "pid 1 ", unknown: "unknown", synced_n: "Synced ", skipped_n: "Skipped ", watching: "Watching", idle: "Not watching", conflicts_n: "Conflicts ",
+    delete: "Delete", confirm_delete: "Confirm delete", cancel: "Cancel",
+    empty_log: "No sync events yet.", copy: "Copy", not_written: "Not written",
+    reinstall: "Reinstall", remove_self: "Remove itself", no_files: "Nothing was generated for this init.",
+    user_prefix: "user ", enabled: "Enabled", disabled: "Not enabled",
+    request_failed: "Request failed", choose_file: "Choose a file",
+    self_installed_msg: "These files are what uinitd install writes onto the target machine.",
+    self_missing_msg: "Not installed yet.",
+    self_source: "uinitd itself",
+    self_source_text: "This service is not translated from a systemd unit.\nThe start command is uinitd daemon.\nDeleting a source unit does not remove this service."
+  },
+  zh: {
+    lede: "盯着 systemd 的 .service 文件，生成 OpenRC、runit、SysVinit、s6、s6-rc、dinit、GNU Shepherd 和 finit 的对应服务。源文件还在，生成的服务就留着；源文件删了，对应的服务一起删掉。本程序自己也会写成这些 init 的服务。",
+    pane_units: "单元", pane_scripts: "脚本", pane_log: "记录",
+    rescan: "重新扫描", restore: "恢复示例", filter: "过滤名称或说明",
+    loading: "正在读取单元…", pick_unit: "选左边的一个单元，看它在八种 init 里变成什么。",
+    try_unit: "试一份单元", fill_example: "填入例子", preview_only: "只预览", write_sandbox: "写入沙箱",
+    unit_filename: "单元文件名", unit_body: "单元内容",
+    footnote: "OpenRC 和 SysVinit 都要用 /etc/init.d，所以同时生成时分开存放。socket 激活、大部分 Protect* / SystemCallFilter 不会翻译。Type=notify 只有 finit 接 sd_notify，其余按普通进程监督，并在脚本里写明。",
+    tab_source: "源文件", tab_self: "自身",
+    self_name: "uinitd 自身", installed: "已安装", not_installed: "未安装",
+    self_hint: "八种 init 各自一份服务定义。源单元删了不会动这一份。",
+    state_synced: "已同步", state_updated: "已更新", state_skipped: "跳过", state_conflict: "冲突", state_error: "出错", state_preview: "预览", state_template: "模板",
+    mode_sandbox: "沙箱", mode_system: "系统目录", mode_staging: "暂存目录",
+    pid1: "pid 1 ", unknown: "未知", synced_n: "已同步 ", skipped_n: "跳过 ", watching: "正在监听", idle: "未监听", conflicts_n: "冲突 ",
+    delete: "删除", confirm_delete: "确认删除", cancel: "取消",
+    empty_log: "还没有同步记录。", copy: "复制", not_written: "未写入",
+    reinstall: "重新安装", remove_self: "卸下自身", no_files: "这一档没有生成文件。",
+    user_prefix: "用户 ", enabled: "会启用", disabled: "不启用",
+    request_failed: "请求失败", choose_file: "选择文件",
+    self_installed_msg: "这些文件会随 uinitd install 写进目标机器。",
+    self_missing_msg: "还没安装。",
+    self_source: "uinitd 自己",
+    self_source_text: "这个服务不是从 systemd 单元翻译的。\n启动命令是 uinitd daemon。\n源单元被删除时，不会删掉这一份。"
+  }
+};
+function t(key) {
+  const pack = UI[LANG] || UI.en;
+  return pack[key] || UI.en[key] || key;
+}
+function applyChrome() {
+  document.documentElement.lang = LANG === "zh" ? "zh-Hans" : "en";
+  document.querySelectorAll("[data-i18n]").forEach((node) => { node.textContent = t(node.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((node) => {
+    const label = t(node.dataset.i18nPlaceholder);
+    node.setAttribute("placeholder", label);
+    node.setAttribute("aria-label", label);
+  });
+}
 const TARGETS = [
-  ["source", "源文件"],
+  ["source", "tab_source"],
   ["openrc", "OpenRC"],
   ["runit", "runit"],
   ["sysv", "SysVinit"],
@@ -269,8 +333,9 @@ const TARGETS = [
   ["dinit", "dinit"],
   ["shepherd", "Shepherd"],
   ["finit", "finit"],
-  ["self", "自身"]
+  ["self", "tab_self"]
 ];
+function targetLabel(label) { return label.startsWith("tab_") ? t(label) : label; }
 const SAMPLE = `[Unit]
 Description=Edge router for the lab
 After=network-online.target
@@ -310,7 +375,7 @@ function h(tag, props) {
 async function api(path, options) {
   const response = await fetch(path, Object.assign({ headers: { "Content-Type": "application/json", "Accept": "application/json" } }, options || {}));
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "请求失败");
+  if (!response.ok) throw new Error(data.error || t("request_failed"));
   return data;
 }
 
@@ -322,7 +387,7 @@ function showError(error) {
 }
 
 function labelState(value) {
-  return { synced: "已同步", unchanged: "已同步", updated: "已更新", skipped: "跳过", conflict: "冲突", error: "出错", preview: "预览", template: "模板" }[value] || value || "";
+  return { synced: t("state_synced"), unchanged: t("state_synced"), updated: t("state_updated"), skipped: t("state_skipped"), conflict: t("state_conflict"), error: t("state_error"), preview: t("state_preview"), template: t("state_template") }[value] || value || "";
 }
 
 function renderStatus() {
@@ -330,15 +395,15 @@ function renderStatus() {
   const box = document.getElementById("stats");
   box.replaceChildren();
   if (!status) return;
-  const mode = status.sandbox ? "沙箱" : status.mode === "system" ? "系统目录" : "暂存目录";
+  const mode = status.sandbox ? t("mode_sandbox") : status.mode === "system" ? t("mode_system") : t("mode_staging");
   const bits = [
     [mode, true],
-    ["pid 1 " + (status.pid1 || "未知"), false],
-    ["已同步 " + status.synced, false],
-    ["跳过 " + status.skipped, false],
-    [status.watching ? "正在监听" : "未监听", status.watching]
+    [t("pid1") + (status.pid1 || t("unknown")), false],
+    [t("synced_n") + status.synced, false],
+    [t("skipped_n") + status.skipped, false],
+    [status.watching ? t("watching") : t("idle"), status.watching]
   ];
-  if (status.conflicts) bits.push(["冲突 " + status.conflicts, false]);
+  if (status.conflicts) bits.push([t("conflicts_n") + status.conflicts, false]);
   bits.forEach(([text, live]) => {
     const pill = h("span", { class: live ? "pill live" : "pill", text: text });
     box.append(pill);
@@ -356,8 +421,8 @@ function renderUnits() {
     type: "button",
     onclick: () => selectSelf()
   });
-  self.append(h("strong", { text: "unitbridge 自身" }), h("span", { class: "badge", text: state.status && state.status.selfInstalled ? "已安装" : "未安装" }));
-  self.append(h("small", { text: "八种 init 各自一份服务定义。源单元删了不会动这一份。" }));
+  self.append(h("strong", { text: t("self_name") }), h("span", { class: "badge", text: state.status && state.status.selfInstalled ? t("installed") : t("not_installed") }));
+  self.append(h("small", { text: t("self_hint") }));
   list.append(h("li", {}, self));
   state.units.filter((unit) => {
     if (!query) return true;
@@ -375,12 +440,12 @@ function renderUnits() {
     row.append(button);
     if (state.status && state.status.sandbox && state.confirm === unit.id) {
       row.append(h("div", { class: "confirm open" },
-        h("button", { class: "danger", type: "button", text: "确认删除", onclick: () => removeUnit(unit.id) }),
-        h("button", { class: "ghost", type: "button", text: "取消", onclick: () => { state.confirm = null; renderUnits(); } })
+        h("button", { class: "danger", type: "button", text: t("confirm_delete"), onclick: () => removeUnit(unit.id) }),
+        h("button", { class: "ghost", type: "button", text: t("cancel"), onclick: () => { state.confirm = null; renderUnits(); } })
       ));
     } else if (state.status && state.status.sandbox) {
       row.append(h("div", { class: "confirm" },
-        h("button", { class: "mini", type: "button", text: "删除", onclick: () => { state.confirm = unit.id; renderUnits(); } })
+        h("button", { class: "mini", type: "button", text: t("delete"), onclick: () => { state.confirm = unit.id; renderUnits(); } })
       ));
     }
     list.append(row);
@@ -389,7 +454,7 @@ function renderUnits() {
 
 function filesFor(detail, target) {
   if (!detail) return [];
-  if (target === "source") return [{ path: detail.source || "源文件", content: detail.sourceText || "", symlink: false }];
+  if (target === "source") return [{ path: detail.source || t("tab_source"), content: detail.sourceText || "", symlink: false }];
   return (detail.files || []).filter((file) => file.target === target);
 }
 
@@ -402,15 +467,15 @@ function renderPreview() {
   tabs.replaceChildren();
   actions.replaceChildren();
   if (!detail) {
-    title.textContent = "脚本";
-    body.replaceChildren(h("p", { class: "empty", text: "选左边的一个单元，看它在八种 init 里变成什么。" }));
+    title.textContent = t("pane_scripts");
+    body.replaceChildren(h("p", { class: "empty", text: t("pick_unit") }));
     return;
   }
-  title.textContent = detail.id === "unitbridge.service" ? "unitbridge 自身" : detail.id;
-  if (detail.state === "preview") actions.append(h("span", { class: "badge", text: "未写入" }));
-  if (detail.id === "unitbridge.service" && state.status && state.status.sandbox) {
-    actions.append(h("button", { class: "mini", type: "button", text: "重新安装", onclick: () => api("/api/self/install", { method: "POST", body: "{}" }).then(() => selectSelf()).catch(showError) }));
-    actions.append(h("button", { class: "danger", type: "button", text: "卸下自身", onclick: () => api("/api/self/uninstall", { method: "POST", body: "{}" }).then(() => refresh(true).then(() => selectSelf())).catch(showError) }));
+  title.textContent = detail.id === "uinitd.service" ? t("self_name") : detail.id;
+  if (detail.state === "preview") actions.append(h("span", { class: "badge", text: t("not_written") }));
+  if (detail.id === "uinitd.service" && state.status && state.status.sandbox) {
+    actions.append(h("button", { class: "mini", type: "button", text: t("reinstall"), onclick: () => api("/api/self/install", { method: "POST", body: "{}" }).then(() => selectSelf()).catch(showError) }));
+    actions.append(h("button", { class: "danger", type: "button", text: t("remove_self"), onclick: () => api("/api/self/uninstall", { method: "POST", body: "{}" }).then(() => refresh(true).then(() => selectSelf())).catch(showError) }));
   }
   const available = TARGETS.filter(([key]) => key === "source" || filesFor(detail, key).length);
   if (!available.some(([key]) => key === state.target)) state.target = available.length ? available[0][0] : "source";
@@ -420,7 +485,7 @@ function renderPreview() {
       type: "button",
       role: "tab",
       "aria-selected": state.target === key ? "true" : "false",
-      text: label,
+      text: targetLabel(label),
       onclick: () => { state.target = key; state.file = 0; renderPreview(); }
     }));
   });
@@ -428,7 +493,7 @@ function renderPreview() {
   if (state.file >= files.length) state.file = 0;
   body.replaceChildren();
   const summary = detail.summary || {};
-  const bits = [summary.serviceName, summary.type, summary.user ? "用户 " + summary.user : "", detail.enabled ? "会启用" : "不启用"].filter(Boolean);
+  const bits = [summary.serviceName, summary.type, summary.user ? t("user_prefix") + summary.user : "", detail.enabled ? t("enabled") : t("disabled")].filter(Boolean);
   if (bits.length) body.append(h("p", { class: "meta", text: bits.join(" · ") }));
   if (detail.message && detail.state !== "unchanged") body.append(h("p", { class: "meta", text: detail.message }));
   if (detail.warnings && detail.warnings.length) {
@@ -437,19 +502,19 @@ function renderPreview() {
     body.append(box);
   }
   if (!files.length) {
-    body.append(h("p", { class: "empty", text: "这一档没有生成文件。" }));
+    body.append(h("p", { class: "empty", text: t("no_files") }));
     return;
   }
   const current = files[state.file];
   const bar = h("div", { class: "codebar" });
   if (files.length > 1) {
-    const select = h("select", { class: "filepick", "aria-label": "选择文件", onchange: (event) => { state.file = Number(event.target.value); renderPreview(); } });
+    const select = h("select", { class: "filepick", "aria-label": t("choose_file"), onchange: (event) => { state.file = Number(event.target.value); renderPreview(); } });
     files.forEach((file, index) => select.append(h("option", { value: String(index), text: file.path, selected: index === state.file })));
     bar.append(select);
   } else {
     bar.append(h("span", { class: "path", text: current.path || "" }));
   }
-  bar.append(h("button", { class: "mini", type: "button", text: "复制", onclick: () => copyText(current.content || "") }));
+  bar.append(h("button", { class: "mini", type: "button", text: t("copy"), onclick: () => copyText(current.content || "") }));
   body.append(bar);
   body.append(h("pre", { text: current.content || "" }));
 }
@@ -458,7 +523,7 @@ function renderEvents() {
   const list = document.getElementById("events");
   list.replaceChildren();
   if (!state.events.length) {
-    list.append(h("li", {}, h("span", { text: "还没有同步记录。" })));
+    list.append(h("li", {}, h("span", { text: t("empty_log") })));
     return;
   }
   state.events.slice().reverse().forEach((event) => {
@@ -507,14 +572,14 @@ async function selectSelf() {
   state.selected = "__self__";
   const payload = await api("/api/self");
   state.detail = {
-    id: "unitbridge.service",
+    id: "uinitd.service",
     state: payload.installed ? "synced" : "skipped",
-    message: payload.installed ? "这些文件会随 unitbridge install 写进目标机器。" : "还没安装。",
+    message: payload.installed ? t("self_installed_msg") : t("self_missing_msg"),
     enabled: true,
     warnings: [],
-    source: "unitbridge 自己",
-    sourceText: "这个服务不是从 systemd 单元翻译的。\n启动命令是 unitbridge daemon。\n源单元被删除时，不会删掉这一份。",
-    summary: { serviceName: "unitbridge", type: "simple", user: "", description: payload.description },
+    source: t("self_source"),
+    sourceText: t("self_source_text"),
+    summary: { serviceName: "uinitd", type: "simple", user: "", description: payload.description },
     files: payload.files || []
   };
   state.target = "openrc";
@@ -561,6 +626,7 @@ document.getElementById("save-btn").addEventListener("click", async () => {
 });
 document.querySelectorAll(".panes .tab").forEach((button) => button.addEventListener("click", () => setPane(button.dataset.pane)));
 document.getElementById("unit-body").value = SAMPLE;
+applyChrome();
 setPane("units");
 refresh(true).catch(showError);
 setInterval(() => refresh(false).catch(showError), 2000);

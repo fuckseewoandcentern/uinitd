@@ -7,16 +7,17 @@ from pathlib import Path
 import fnmatch
 import hashlib
 
-from unitbridge import GENERATOR_VERSION
-from unitbridge.config import Config
-from unitbridge.fsio import (
+from uinitd import GENERATOR_VERSION
+from uinitd.i18n import join, t
+from uinitd.config import Config
+from uinitd.fsio import (
     directory_has_owner,
     marker_info,
     remove_path,
     safe_path,
     write_artifact,
 )
-from unitbridge.layout import (
+from uinitd.layout import (
     BUNDLE_ID,
     LOADER_ID,
     LOG_DIR,
@@ -25,11 +26,11 @@ from unitbridge.layout import (
     SHEPHERD_LOADER,
     Layout,
 )
-from unitbridge.model import Artifact, allocate_names
-from unitbridge.parser import is_template, parse_unit, read_unit
-from unitbridge.render import render_unit
-from unitbridge.shellgen import marker
-from unitbridge.state import Registry
+from uinitd.model import Artifact, allocate_names
+from uinitd.parser import is_template, parse_unit, read_unit
+from uinitd.render import render_unit
+from uinitd.shellgen import marker
+from uinitd.state import Registry
 
 
 @dataclass
@@ -70,9 +71,9 @@ def sync(config: Config, registry: Registry) -> SyncResult:
     for unit_id, source in found.items():
         if is_template(unit_id):
             removed_count = _forget(config, registry, unit_id)
-            message = "模板单元不会转换，只转换带实例名的单元，例如 queue-worker@mail.service"
+            message = t("template_skip")
             if removed_count:
-                message += f"，已删除 {removed_count} 个旧文件"
+                message = t("removed_old", message=message, count=removed_count)
             reports.append(
                 UnitReport(
                     unit_id=unit_id,
@@ -87,9 +88,9 @@ def sync(config: Config, registry: Registry) -> SyncResult:
             continue
         if _denied(unit_id, config):
             removed_count = _forget(config, registry, unit_id)
-            message = "在拒绝名单里，避免把 systemd 自己的单元再翻译一遍"
+            message = t("denied_skip")
             if removed_count:
-                message += f"，已删除 {removed_count} 个旧文件"
+                message = t("removed_old", message=message, count=removed_count)
             reports.append(
                 UnitReport(
                     unit_id=unit_id,
@@ -109,9 +110,9 @@ def sync(config: Config, registry: Registry) -> SyncResult:
             continue
         if not spec.commands:
             removed_count = _forget(config, registry, unit_id)
-            message = "没有 ExecStart，不生成服务"
+            message = t("no_execstart_warn")
             if removed_count:
-                message += f"，已删除 {removed_count} 个旧文件"
+                message = t("removed_old", message=message, count=removed_count)
             reports.append(
                 UnitReport(
                     unit_id=unit_id,
@@ -128,7 +129,7 @@ def sync(config: Config, registry: Registry) -> SyncResult:
             continue
         convertible[unit_id] = (source, digest, spec)
 
-    names = allocate_names(list(convertible), reserved={"unitbridge"})
+    names = allocate_names(list(convertible), reserved={"uinitd"})
     layout = Layout(tuple(config.targets), native=config.layout_native())
     seen: set[str] = set()
 
@@ -143,7 +144,7 @@ def sync(config: Config, registry: Registry) -> SyncResult:
                 UnitReport(
                     unit_id=unit_id,
                     state="error",
-                    message=f"生成失败：{exc}",
+                    message=t("render_failed", error=exc),
                     source=str(source.path),
                     source_text=_read_limited(source.path),
                 )
@@ -163,7 +164,7 @@ def sync(config: Config, registry: Registry) -> SyncResult:
             UnitReport(
                 unit_id=unit_id,
                 state="deleted",
-                message=f"源单元已经不在了，删掉 {len(deleted)} 个生成文件",
+                message=t("source_gone", count=len(deleted)),
                 service_name=record.get("service_name") or "",
                 changed=True,
                 files=[{"path": item} for item in deleted],
@@ -249,7 +250,7 @@ def _apply_unit(config, registry, spec, digest, artifacts, warnings, source_text
         return UnitReport(
             unit_id=spec.unit_id,
             state="conflict",
-            message="目标位置已有不是本程序生成的文件：" + "、".join(blocked),
+            message=t("foreign_files", paths=join(blocked)),
             warnings=warnings,
             enabled=spec.enabled,
             service_name=spec.service_name,
@@ -302,9 +303,9 @@ def _apply_unit(config, registry, spec, digest, artifacts, warnings, source_text
     else:
         state = "unchanged"
     message = {
-        "synced": f"已生成 {spec.service_name}",
-        "updated": f"已按源文件更新 {spec.service_name}",
-        "unchanged": f"{spec.service_name} 没有变化",
+        "synced": t("generated", name=spec.service_name),
+        "updated": t("updated", name=spec.service_name),
+        "unchanged": t("unchanged", name=spec.service_name),
     }[state]
     return UnitReport(
         unit_id=spec.unit_id,
@@ -325,7 +326,7 @@ def _apply_unit(config, registry, spec, digest, artifacts, warnings, source_text
 
 
 def _writable(path: Path, artifact: Artifact, unit_id: str) -> bool:
-    from unitbridge.fsio import can_write
+    from uinitd.fsio import can_write
 
     return can_write(path, artifact, unit_id)
 
@@ -392,7 +393,7 @@ def _rebuild_shepherd(root: Path, registry: Registry) -> None:
     services: list[tuple[str, str]] = []
     if directory.is_dir():
         for path in sorted(directory.glob("*.scm")):
-            if path.name in {"unitbridge-load.scm", "unitbridge-boot.scm"}:
+            if path.name in {"uinitd-load.scm", "uinitd-boot.scm"}:
                 continue
             info = marker_info(path)
             if info.get("generated") and info.get("name"):
@@ -406,7 +407,7 @@ def _rebuild_shepherd(root: Path, registry: Registry) -> None:
     if not services:
         for relative, unit in (
             (SHEPHERD_LOADER, LOADER_ID),
-            ("etc/shepherd.d/unitbridge-boot.scm", "unitbridge-boot"),
+            ("etc/shepherd.d/uinitd-boot.scm", "uinitd-boot"),
         ):
             remove_path(root, relative, unit_id=unit, symlink=False, markerless=False, link_target=None)
         return
@@ -414,27 +415,27 @@ def _rebuild_shepherd(root: Path, registry: Registry) -> None:
     names = " ".join(start)
     loader = "\n".join(
         [
-            ";; unitbridge: generated",
-            ";; unitbridge-id: unitbridge-load",
-            ";; unitbridge-target: shepherd",
-            ";; unitbridge-name: unitbridge-load",
-            ";; unitbridge-hash: aggregate",
-            f";; unitbridge-version: {GENERATOR_VERSION}",
-            ";; 在 Shepherd 配置里加载这一份，它会返回服务列表。",
+            ";; uinitd: generated",
+            ";; uinitd-id: uinitd-load",
+            ";; uinitd-target: shepherd",
+            ";; uinitd-name: uinitd-load",
+            ";; uinitd-hash: aggregate",
+            f";; uinitd-version: {GENERATOR_VERSION}",
+            ";; " + t("shepherd_load_comment"),
             f"(map primitive-load '({paths}))",
             "",
         ]
     )
     boot = "\n".join(
         [
-            ";; unitbridge: generated",
-            ";; unitbridge-id: unitbridge-boot",
-            ";; unitbridge-target: shepherd",
-            ";; unitbridge-name: unitbridge-boot",
-            ";; unitbridge-hash: aggregate",
-            f";; unitbridge-version: {GENERATOR_VERSION}",
+            ";; uinitd: generated",
+            ";; uinitd-id: uinitd-boot",
+            ";; uinitd-target: shepherd",
+            ";; uinitd-name: uinitd-boot",
+            ";; uinitd-hash: aggregate",
+            f";; uinitd-version: {GENERATOR_VERSION}",
             "(use-modules (shepherd service))",
-            '(register-services (primitive-load "/etc/shepherd.d/unitbridge-load.scm"))',
+            '(register-services (primitive-load "/etc/shepherd.d/uinitd-load.scm"))',
             f"(start-in-the-background '({names}))",
             "",
         ]
@@ -442,8 +443,8 @@ def _rebuild_shepherd(root: Path, registry: Registry) -> None:
     write_artifact(root, Artifact(path=SHEPHERD_LOADER, content=loader, target="shepherd"), LOADER_ID)
     write_artifact(
         root,
-        Artifact(path="etc/shepherd.d/unitbridge-boot.scm", content=boot, target="shepherd"),
-        "unitbridge-boot",
+        Artifact(path="etc/shepherd.d/uinitd-boot.scm", content=boot, target="shepherd"),
+        "uinitd-boot",
     )
 
 
@@ -466,13 +467,13 @@ def _rebuild_s6_bundle(root: Path, registry: Registry) -> None:
         return
     note = "\n".join(
         [
-            "# unitbridge: generated",
-            "# unitbridge-id: s6-rc-bundle",
-            "# unitbridge-target: s6-rc",
-            "# unitbridge-name: default",
-            "# unitbridge-hash: aggregate",
-            f"# unitbridge-version: {GENERATOR_VERSION}",
-            "# s6-rc 忽略点开头的文件。default/type 必须恰好是 bundle。",
+            "# uinitd: generated",
+            "# uinitd-id: s6-rc-bundle",
+            "# uinitd-target: s6-rc",
+            "# uinitd-name: default",
+            "# uinitd-hash: aggregate",
+            f"# uinitd-version: {GENERATOR_VERSION}",
+            "# " + t("s6rc_bundle_comment"),
             "",
         ]
     )
@@ -483,29 +484,29 @@ def _rebuild_s6_bundle(root: Path, registry: Registry) -> None:
 def _rebuild_log_dir(root: Path, registry: Registry) -> None:
     relative = f"{LOG_DIR}/.keep"
     if not registry.units and not registry.managed:
-        remove_path(root, relative, unit_id="unitbridge-log", symlink=False, markerless=False, link_target=None)
+        remove_path(root, relative, unit_id="uinitd-log", symlink=False, markerless=False, link_target=None)
         return
-    dummy_source = "unitbridge:log"
+    dummy_source = "uinitd:log"
     content = "\n".join(
         [
-            "# unitbridge: generated",
-            "# unitbridge-id: unitbridge-log",
-            "# unitbridge-target: log",
-            "# unitbridge-name: unitbridge-log",
-            "# unitbridge-hash: aggregate",
-            f"# unitbridge-version: {GENERATOR_VERSION}",
-            "目录留给各服务的标准输出。",
+            "# uinitd: generated",
+            "# uinitd-id: uinitd-log",
+            "# uinitd-target: log",
+            "# uinitd-name: uinitd-log",
+            "# uinitd-hash: aggregate",
+            f"# uinitd-version: {GENERATOR_VERSION}",
+            t("log_dir_comment"),
             "",
         ]
     )
-    write_artifact(root, Artifact(path=relative, content=content, target="log"), "unitbridge-log")
+    write_artifact(root, Artifact(path=relative, content=content, target="log"), "uinitd-log")
     del dummy_source
 
 
 def owned_shell_marker(spec_name: str, unit_id: str, target: str, digest: str) -> str:
     """Helper for tests and install. Not used by the sync loop."""
 
-    from unitbridge.model import ServiceSpec
+    from uinitd.model import ServiceSpec
 
     spec = ServiceSpec(unit_id=unit_id, source=spec_name, service_name=spec_name)
     return "\n".join(marker(spec, target, digest))

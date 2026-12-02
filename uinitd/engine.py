@@ -8,11 +8,12 @@ import shutil
 import threading
 import time
 
-from unitbridge.config import Config
-from unitbridge.detect import Detection, detect
-from unitbridge.install import install_self, uninstall_self
-from unitbridge.reconcile import SyncResult, sync
-from unitbridge.state import Registry
+from uinitd.config import Config
+from uinitd.i18n import join, t
+from uinitd.detect import Detection, detect
+from uinitd.install import install_self, uninstall_self
+from uinitd.reconcile import SyncResult, sync
+from uinitd.state import Registry
 
 
 EXAMPLES = Path(__file__).resolve().parent / "examples"
@@ -40,13 +41,13 @@ class Engine:
             if self.config.seed_examples:
                 seeded = self.restore_examples()
                 if seeded:
-                    self.note("info", "放入示例单元：" + "、".join(seeded))
+                    self.note("info", t("seeded", names=join(seeded)))
             if self.config.install_self_on_start:
                 summary = install_self(self.config, self.registry)
                 if summary["written"]:
-                    self.note("info", f"已把 unitbridge 自身的服务写进 {len(summary['written'])} 个文件")
+                    self.note("info", t("self_files_written", count=len(summary["written"])))
                 if summary["conflicts"]:
-                    self.note("conflict", "自身服务有文件写不进去：" + "、".join(summary["conflicts"]))
+                    self.note("conflict", t("self_conflicts", paths=join(summary["conflicts"])))
             self._sync(announce=True)
 
     def sync_once(self) -> SyncResult:
@@ -71,20 +72,20 @@ class Engine:
 
     def write_unit(self, name: str, content: str) -> None:
         if not self.config.sandbox_write:
-            raise PermissionError("只有沙箱模式可以从页面写入单元")
+            raise PermissionError(t("sandbox_write_only"))
         if not self.config.watch:
-            raise PermissionError("没有监听目录")
+            raise PermissionError(t("no_watch_dir"))
         path = self.config.watch[0] / name
         if path.parent.resolve() != self.config.watch[0].resolve():
             raise PermissionError(name)
         existing = list(self.config.watch[0].glob("*.service"))
         if not path.exists() and len(existing) >= 200:
-            raise PermissionError("沙箱里的单元已经有 200 个")
+            raise PermissionError(t("too_many_units"))
         path.write_text(content, encoding="utf-8")
 
     def delete_unit(self, name: str) -> None:
         if not self.config.sandbox_write:
-            raise PermissionError("只有沙箱模式可以删除源单元")
+            raise PermissionError(t("sandbox_delete_only"))
         path = self._unit_path(name)
         if path is None:
             raise FileNotFoundError(name)
@@ -107,14 +108,14 @@ class Engine:
         with self.lock:
             summary = install_self(self.config, self.registry)
             self._sync(announce=False)
-            self.note("info", "已安装 unitbridge 自身的服务")
+            self.note("info", t("self_installed_note"))
             return summary
 
     def uninstall(self, purge: bool = False) -> dict:
         with self.lock:
             summary = uninstall_self(self.config, self.registry, purge=purge)
             self._sync(announce=False)
-            self.note("info", "已卸下 unitbridge 自身的服务" + ("，并清掉全部生成结果" if purge else ""))
+            self.note("info", t("self_purged_note") if purge else t("self_removed_note"))
             return summary
 
     def _sync(self, *, announce: bool) -> SyncResult:
@@ -127,7 +128,7 @@ class Engine:
                 self.note(item.state, f"{item.unit_id}：{item.message}")
         elif announce:
             ready = [item for item in result.reports if item.state in {"synced", "unchanged", "updated"}]
-            self.note("info", f"已核对 {len(ready)} 个服务，没有新的变化")
+            self.note("info", t("checked_unchanged", count=len(ready)))
         return result
 
     def note(self, kind: str, message: str) -> None:
@@ -166,7 +167,7 @@ class Engine:
 
 
 def SELF_INSTALLED(engine: Engine) -> bool:
-    return "unitbridge.service" in engine.registry.managed
+    return "uinitd.service" in engine.registry.managed
 
 
 def watch_forever(engine: Engine, stop: threading.Event) -> None:
@@ -176,7 +177,7 @@ def watch_forever(engine: Engine, stop: threading.Event) -> None:
             try:
                 engine.sync_once()
             except Exception as exc:  # keep the loop alive if one pass fails
-                engine.note("error", f"同步中断：{exc}")
+                engine.note("error", t("sync_interrupted", error=exc))
             stop.wait(engine.config.poll_seconds)
     finally:
         engine.watching = False

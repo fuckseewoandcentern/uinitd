@@ -4,22 +4,23 @@ from __future__ import annotations
 
 import shlex
 
-from unitbridge import GENERATOR_VERSION
-from unitbridge.deps import DepPlan
-from unitbridge.model import IDENT, Command, ServiceSpec, one_line, token_safe
+from uinitd import GENERATOR_VERSION
+from uinitd.i18n import t
+from uinitd.deps import DepPlan
+from uinitd.model import IDENT, Command, ServiceSpec, one_line, token_safe
 
 
 def marker(spec: ServiceSpec, target: str, digest: str, comment: str = "#") -> list[str]:
     source = one_line(spec.source, 400)
     description = one_line(spec.description, 200)
     lines = [
-        f"{comment} unitbridge: generated",
-        f"{comment} unitbridge-source: {source}",
-        f"{comment} unitbridge-id: {spec.unit_id}",
-        f"{comment} unitbridge-target: {target}",
-        f"{comment} unitbridge-name: {spec.service_name}",
-        f"{comment} unitbridge-hash: {digest}",
-        f"{comment} unitbridge-version: {GENERATOR_VERSION}",
+        f"{comment} uinitd: generated",
+        f"{comment} uinitd-source: {source}",
+        f"{comment} uinitd-id: {spec.unit_id}",
+        f"{comment} uinitd-target: {target}",
+        f"{comment} uinitd-name: {spec.service_name}",
+        f"{comment} uinitd-hash: {digest}",
+        f"{comment} uinitd-version: {GENERATOR_VERSION}",
     ]
     if description:
         lines.append(f"{comment} {description}")
@@ -41,7 +42,7 @@ def assignment(name: str, value: str) -> str:
 
 
 def log_path(name: str) -> str:
-    return f"/var/log/unitbridge/{name}.log"
+    return f"/var/log/uinitd/{name}.log"
 
 
 def output_paths(spec: ServiceSpec) -> tuple[str | None, str | None, str, str]:
@@ -78,14 +79,14 @@ def needs_user_helper(spec: ServiceSpec) -> bool:
 
 def render_env_loader() -> list[str]:
     return [
-        "unitbridge_load_env() {",
+        "uinitd_load_env() {",
         "  _file=$1",
         "  _optional=$2",
         '  if [ ! -f "$_file" ]; then',
         '    if [ "$_optional" = 1 ]; then',
         "      return 0",
         "    fi",
-        '    echo "unitbridge: missing environment file $_file" >&2',
+        '    echo "uinitd: missing environment file $_file" >&2',
         "    return 1",
         "  fi",
         '  while IFS= read -r _line || [ -n "$_line" ]; do',
@@ -116,7 +117,7 @@ def render_user_helper(spec: ServiceSpec) -> list[str]:
         group_arg = f" --regid {group}"
     chpst_user = sh_quote(f"{spec.user}:{spec.group}" if spec.group else spec.user or "")
     lines = [
-        "unitbridge_run() {",
+        "uinitd_run() {",
         "  _priv=$1",
         "  shift",
         '  if [ "$_priv" = 1 ]; then',
@@ -150,7 +151,7 @@ def render_user_helper(spec: ServiceSpec) -> list[str]:
         "  done",
         f"  su -s /bin/sh {user} -c \"exec $_quoted\"",
         "}",
-        "unitbridge_exec() {",
+        "uinitd_exec() {",
         "  _priv=$1",
         "  shift",
         '  if [ "$_priv" = 1 ]; then',
@@ -165,7 +166,7 @@ def render_user_helper(spec: ServiceSpec) -> list[str]:
         "  if command -v s6-setuidgid >/dev/null 2>&1; then",
         f"    exec s6-setuidgid {user} \"$@\"",
         "  fi",
-        "  unitbridge_run 0 \"$@\"",
+        "  uinitd_run 0 \"$@\"",
         "}",
     ]
     return lines
@@ -188,7 +189,7 @@ def command_invocation(spec: ServiceSpec, command: Command, *, exec_it: bool) ->
     argv_line = sh_words([executable, *arguments])
     priv = "1" if command.privileged or not spec.user else "0"
     if needs_user_helper(spec) and not use_exec_builtin:
-        helper = "unitbridge_exec" if exec_it else "unitbridge_run"
+        helper = "uinitd_exec" if exec_it else "uinitd_run"
         line = f"{helper} {priv} {argv_line}"
     elif exec_it:
         line = f"{prefix}exec {argv_line}" if prefix else f"exec {argv_line}"
@@ -220,7 +221,7 @@ def prepare_lines(spec: ServiceSpec) -> list[str]:
         if IDENT.fullmatch(key):
             lines.append(f"export {key}={sh_quote(value)}")
     for path, optional in spec.environment_files:
-        lines.append(f"unitbridge_load_env {sh_quote(path)} {1 if optional else 0} || exit 1")
+        lines.append(f"uinitd_load_env {sh_quote(path)} {1 if optional else 0} || exit 1")
     owner = ""
     if spec.user:
         owner = spec.user + (f":{spec.group}" if spec.group else "")
@@ -228,7 +229,7 @@ def prepare_lines(spec: ServiceSpec) -> list[str]:
         lines.append(f"mkdir -p {sh_quote(directory)}")
         if owner:
             lines.append(f"chown {sh_quote(owner)} {sh_quote(directory)} 2>/dev/null || true")
-    lines.append(f"mkdir -p {sh_quote('/var/log/unitbridge')}")
+    lines.append(f"mkdir -p {sh_quote('/var/log/uinitd')}")
     out_path, err_path, out_mode, err_mode = output_paths(spec)
     if out_path:
         if out_mode == "null":
@@ -265,7 +266,7 @@ def render_process_script(
         lines.append("")
     for warning in spec.warnings:
         if len(warning) < 180:
-            lines.append(f"# unitbridge-warn: {warning}")
+            lines.append(f"# uinitd-warn: {warning}")
     lines.append("set -u")
     if spec.environment_files:
         lines.extend(render_env_loader())
@@ -280,14 +281,14 @@ def render_process_script(
         for command in spec.post:
             lines.append(command_invocation(spec, command, exec_it=False) + " || exit $?")
         if mode == "hold":
-            lines.append("# RemainAfterExit=yes：进程已经结束，但服务保持启动。")
+            lines.append("# " + t("remain_hold"))
             lines.append("while :; do sleep 3600; done")
         lines.append("exit 0")
     else:
         if spec.post:
-            lines.append("unitbridge_child=")
+            lines.append("uinitd_child=")
             lines.append(
-                "trap 'if [ -n \"$unitbridge_child\" ]; then kill -TERM \"$unitbridge_child\" 2>/dev/null || true; wait \"$unitbridge_child\"; fi; exit 143' TERM INT"
+                "trap 'if [ -n \"$uinitd_child\" ]; then kill -TERM \"$uinitd_child\" 2>/dev/null || true; wait \"$uinitd_child\"; fi; exit 143' TERM INT"
             )
             start = spec.commands[-1]
             earlier = spec.commands[:-1]
@@ -295,10 +296,10 @@ def render_process_script(
                 lines.append(command_invocation(spec, command, exec_it=False) + " || exit $?")
             launched = command_invocation(spec, start, exec_it=False)
             lines.append(f"{launched} &")
-            lines.append("unitbridge_child=$!")
+            lines.append("uinitd_child=$!")
             for command in spec.post:
-                lines.append(command_invocation(spec, command, exec_it=False) + " || { kill -TERM \"$unitbridge_child\"; wait \"$unitbridge_child\"; exit 1; }")
-            lines.append('wait "$unitbridge_child"')
+                lines.append(command_invocation(spec, command, exec_it=False) + " || { kill -TERM \"$uinitd_child\"; wait \"$uinitd_child\"; exit 1; }")
+            lines.append('wait "$uinitd_child"')
         else:
             earlier = spec.commands[:-1]
             for command in earlier:
@@ -322,7 +323,7 @@ def render_finish_script(spec: ServiceSpec, *, target: str, digest: str, down_af
     for command in spec.stop + spec.stop_post:
         lines.append(command_invocation(spec, command, exec_it=False) + " || true")
     if down_after:
-        lines.append("# Type=oneshot 且没有 RemainAfterExit：跑完就保持停止，避免监督器重启循环。")
+        lines.append("# " + t("oneshot_down"))
         lines.append('if command -v sv >/dev/null 2>&1; then sv down "$PWD" >/dev/null 2>&1 || true; fi')
         lines.append('if command -v s6-svc >/dev/null 2>&1; then s6-svc -d "$PWD" >/dev/null 2>&1 || true; fi')
     lines.append("exit 0")

@@ -3,9 +3,9 @@ import threading
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from unitbridge.config import sandbox_config
-from unitbridge.engine import Engine
-from unitbridge.server import serve
+from uinitd.config import sandbox_config
+from uinitd.engine import Engine
+from uinitd.server import serve
 
 
 def start(tmp_path):
@@ -34,7 +34,7 @@ def call(port, method, path, body=None, headers=None):
 
 def test_preview_create_and_delete(tmp_path):
     from http.server import ThreadingHTTPServer
-    from unitbridge.server import Handler
+    from uinitd.server import Handler
 
     config = sandbox_config(tmp_path / "home")
     engine = Engine(config)

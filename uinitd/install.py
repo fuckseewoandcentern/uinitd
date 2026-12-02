@@ -1,4 +1,4 @@
-"""Install and remove unitbridge's own service definitions."""
+"""Install and remove uinitd's own service definitions."""
 
 from __future__ import annotations
 
@@ -8,31 +8,32 @@ import json
 import os
 import sys
 
-from unitbridge import GENERATOR_VERSION
-from unitbridge.config import Config, production_document
-from unitbridge.fsio import remove_path, write_artifact
-from unitbridge.layout import SELF_CONFIG, SELF_WRAPPER, Layout
-from unitbridge.model import Artifact, Command, ServiceSpec
-from unitbridge.reconcile import delete_record, rebuild_aggregates
-from unitbridge.render import render_unit
-from unitbridge.state import Registry
+from uinitd import GENERATOR_VERSION
+from uinitd.i18n import t
+from uinitd.config import Config, production_document
+from uinitd.fsio import remove_path, write_artifact
+from uinitd.layout import SELF_CONFIG, SELF_WRAPPER, Layout
+from uinitd.model import Artifact, Command, ServiceSpec
+from uinitd.reconcile import delete_record, rebuild_aggregates
+from uinitd.render import render_unit
+from uinitd.state import Registry
 
 
-SELF_ID = "unitbridge.service"
+SELF_ID = "uinitd.service"
 
 
 def self_spec() -> ServiceSpec:
     return ServiceSpec(
         unit_id=SELF_ID,
-        source="unitbridge:self",
-        description="把 systemd 服务同步成 OpenRC、runit、SysVinit、s6、s6-rc、dinit、Shepherd 和 finit",
+        source="uinitd:self",
+        description=t("self_description"),
         after=["local-fs.target", "network.target"],
         service_type="simple",
-        commands=[Command(executable="/usr/lib/unitbridge/run-daemon", argv=["/usr/lib/unitbridge/run-daemon"])],
+        commands=[Command(executable="/usr/lib/uinitd/run-daemon", argv=["/usr/lib/uinitd/run-daemon"])],
         restart="always",
         restart_sec=2,
         wanted_by=["multi-user.target"],
-        service_name="unitbridge",
+        service_name="uinitd",
         enabled=True,
     )
 
@@ -41,7 +42,7 @@ def install_self(config: Config, registry: Registry) -> dict:
     spec = self_spec()
     digest = hashlib.sha256(f"self:{GENERATOR_VERSION}:{sys.executable}".encode()).hexdigest()
     layout = Layout(tuple(config.targets), native=config.layout_native())
-    artifacts, warnings = render_unit(spec, layout=layout, names={SELF_ID: "unitbridge"}, digest=digest)
+    artifacts, warnings = render_unit(spec, layout=layout, names={SELF_ID: "uinitd"}, digest=digest)
     artifacts.append(_wrapper_artifact(digest))
     artifacts.append(_config_artifact(config))
     written: list[str] = []
@@ -84,10 +85,10 @@ def install_self(config: Config, registry: Registry) -> dict:
             removed.append(old["path"])
     registry.managed[SELF_ID] = {
         "unit_id": SELF_ID,
-        "source": "unitbridge:self",
+        "source": "uinitd:self",
         "digest": digest,
         "enabled": True,
-        "service_name": "unitbridge",
+        "service_name": "uinitd",
         "files": new_records,
     }
     rebuild_aggregates(config.root, registry)
@@ -121,18 +122,18 @@ def _wrapper_artifact(digest: str) -> Artifact:
     body = "\n".join(
         [
             "#!/bin/sh",
-            "# unitbridge: generated",
-            "# unitbridge-id: unitbridge.service",
-            "# unitbridge-target: self",
-            "# unitbridge-name: unitbridge",
-            f"# unitbridge-hash: {digest}",
-            f"# unitbridge-version: {GENERATOR_VERSION}",
+            "# uinitd: generated",
+            "# uinitd-id: uinitd.service",
+            "# uinitd-target: self",
+            "# uinitd-name: uinitd",
+            f"# uinitd-hash: {digest}",
+            f"# uinitd-version: {GENERATOR_VERSION}",
             "set -u",
-            "if command -v unitbridge >/dev/null 2>&1; then",
-            "  exec unitbridge daemon --config /etc/unitbridge/config.json",
+            "if command -v uinitd >/dev/null 2>&1; then",
+            "  exec uinitd daemon --config /etc/uinitd/config.json",
             "fi",
             f"export PYTHONPATH={_shell(str(root))}${{PYTHONPATH:+:$PYTHONPATH}}",
-            f"exec {_shell(python)} -m unitbridge daemon --config /etc/unitbridge/config.json",
+            f"exec {_shell(python)} -m uinitd daemon --config /etc/uinitd/config.json",
             "",
         ]
     )
@@ -145,7 +146,7 @@ def _config_artifact(config: Config) -> Artifact:
 
 
 def _write_config(root: Path, content: str) -> str:
-    from unitbridge.fsio import safe_path
+    from uinitd.fsio import safe_path
 
     path = safe_path(root, SELF_CONFIG)
     if path.exists():
@@ -153,7 +154,7 @@ def _write_config(root: Path, content: str) -> str:
             current = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return "conflict"
-        if current.get("generator") != "unitbridge":
+        if current.get("generator") != "uinitd":
             return "conflict"
         if path.read_text(encoding="utf-8") == content:
             return "unchanged"
@@ -166,7 +167,7 @@ def _write_config(root: Path, content: str) -> str:
 
 
 def _remove_config(root: Path) -> bool:
-    from unitbridge.fsio import safe_path
+    from uinitd.fsio import safe_path
 
     path = safe_path(root, SELF_CONFIG)
     if not path.is_file():
@@ -175,7 +176,7 @@ def _remove_config(root: Path) -> bool:
         current = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return False
-    if current.get("generator") != "unitbridge":
+    if current.get("generator") != "uinitd":
         return False
     path.unlink()
     return True
