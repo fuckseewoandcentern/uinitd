@@ -1,0 +1,19 @@
+[Unit]
+Description=Keep the document cache warm
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cache
+Group=cache
+WorkingDirectory=/var/lib/cache-warmer
+Environment=WARM_PATH=/var/cache/docs
+Environment=WARM_INTERVAL=30
+ExecStart=/usr/bin/cache-warmer --interval 30 --root /var/cache/docs
+Restart=always
+RestartSec=2
+RuntimeDirectory=cache-warmer
+
+[Install]
+WantedBy=multi-user.target

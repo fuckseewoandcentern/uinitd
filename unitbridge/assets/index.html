@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unitbridge</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2314170f'/%3E%3Cpath d='M8 20 V12 h6 M18 12 v8 h6' stroke='%23dff25a' stroke-width='2.4' fill='none'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,680&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+SC:wght@430;560;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #14170f;
+    --bg-2: #1c2116;
+    --line: rgba(239, 231, 210, 0.14);
+    --ink: #f3ecdc;
+    --muted: #b4ad9a;
+    --faint: #7d786c;
+    --paper: #f4efe2;
+    --paper-ink: #1d1a14;
+    --lime: #dff25a;
+    --lime-ink: #1a2108;
+    --hot: #ff5d3a;
+    --ok: #b6e38a;
+    --warn: #f0c36a;
+    --info: #9ecbff;
+    --shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(900px 420px at 8% -10%, rgba(223, 242, 90, 0.16), transparent 60%),
+      radial-gradient(700px 380px at 100% 0%, rgba(255, 93, 58, 0.12), transparent 55%),
+      var(--bg);
+    color: var(--ink);
+    font-family: "Noto Sans SC", "PingFang SC", "Source Han Sans SC", "Segoe UI", sans-serif;
+    font-weight: 430;
+    letter-spacing: 0.01em;
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .wrap { width: min(1240px, calc(100% - 32px)); margin: 0 auto; }
+  header { padding: 36px 0 18px; }
+  .kicker {
+    margin: 0 0 8px;
+    color: var(--lime);
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  h1 {
+    margin: 0;
+    font-family: Fraunces, "Iowan Old Style", Palatino, "Songti SC", serif;
+    font-size: clamp(48px, 7vw, 84px);
+    font-weight: 560;
+    letter-spacing: -0.04em;
+    line-height: 0.9;
+  }
+  .lede { max-width: 68ch; margin: 14px 0 0; color: var(--muted); font-size: 16.5px; line-height: 1.6; }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .pill, .tab, .mini, .filepick, .ghost, .solid, .danger {
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 999px;
+    padding: 7px 12px;
+  }
+  .pill { color: var(--muted); font-size: 13px; }
+  .pill strong { color: var(--ink); font-weight: 560; }
+  .pill.live { background: var(--lime); color: var(--lime-ink); border-color: transparent; }
+  .panes { display: none; gap: 8px; margin: 8px 0 12px; }
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 300px) minmax(0, 1fr) minmax(0, 280px);
+    gap: 16px;
+    align-items: start;
+    padding-bottom: 28px;
+  }
+  .layout > * { min-width: 0; }
+  .panel {
+    background: rgba(20, 24, 16, 0.78);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .panel h2 {
+    margin: 0;
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--faint);
+    font-weight: 560;
+  }
+  .list-head, .preview-head, .log-head {
+    display: flex; justify-content: space-between; gap: 12px; align-items: center;
+    padding: 16px 16px 10px;
+  }
+  .tools { display: flex; gap: 6px; flex-wrap: wrap; }
+  .mini, .ghost, .solid, .danger, .tab {
+    border-radius: 999px;
+    padding: 7px 11px;
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .mini:hover, .ghost:hover, .tab:hover { border-color: rgba(243, 236, 220, 0.4); }
+  .solid { background: var(--lime); color: var(--lime-ink); border-color: transparent; font-weight: 560; }
+  .danger { background: transparent; color: var(--hot); border-color: rgba(255, 93, 58, 0.45); }
+  .search { display: block; width: auto; max-width: calc(100% - 32px); min-width: 0; margin: 0 16px 10px; }
+  input.search[type="text"] { width: calc(100% - 32px); max-width: calc(100% - 32px); margin: 0 16px 10px; }
+  input[type="text"], textarea, select.filepick {
+    width: 100%;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: #10140c;
+    padding: 10px 12px;
+    outline: none;
+  }
+  textarea { min-height: 180px; resize: vertical; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12.5px; line-height: 1.5; }
+  input:focus, textarea:focus, select:focus, button:focus-visible { box-shadow: 0 0 0 3px rgba(223, 242, 90, 0.28); }
+  .units { list-style: none; margin: 0; padding: 0 8px 12px; }
+  .units li { margin: 0; position: relative; }
+  .unit, .self-row {
+    width: 100%;
+    text-align: left;
+    border: 0;
+    background: transparent;
+    border-radius: 16px;
+    padding: 10px 10px 4px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .unit small, .self-row small { color: var(--muted); }
+  .unit strong, .self-row strong { font-weight: 560; }
+  .unit.active, .self-row.active { background: rgba(223, 242, 90, 0.12); }
+  .badge { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; color: var(--ink); }
+  .badge.skip { color: var(--warn); }
+  .badge.bad { color: var(--hot); }
+  .badge.ok { color: var(--ok); }
+  .confirm { display: flex; justify-content: flex-end; gap: 6px; padding: 0 10px 8px; }
+  .confirm.open { justify-content: flex-start; }
+  .preview { min-height: 560px; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; max-width: 100%; padding: 0 16px 12px; }
+  .tab[aria-selected="true"] { background: var(--ink); color: #16140f; border-color: transparent; }
+  .meta { padding: 0 16px 8px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .warns { margin: 0 16px 12px; padding: 10px 12px; border-radius: 14px; background: rgba(240, 195, 106, 0.08); color: var(--warn); font-size: 13px; }
+  .warns p { margin: 0 0 6px; }
+  .warns p:last-child { margin: 0; }
+  .codebar { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 0 16px 8px; }
+  .path { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  pre {
+    display: block;
+    width: auto;
+    max-width: calc(100% - 32px);
+    margin: 0 16px 16px;
+    padding: 16px;
+    border-radius: 16px;
+    background: var(--paper);
+    color: var(--paper-ink);
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 12.5px;
+    line-height: 1.55;
+    overflow: auto;
+    max-height: 520px;
+    white-space: pre;
+  }
+  .log { max-height: 720px; }
+  .events { list-style: none; margin: 0; padding: 0 12px 16px; max-height: 620px; overflow: auto; }
+  .events li { padding: 8px 4px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.45; }
+  .events time { display: block; color: var(--faint); font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; }
+  .kind-deleted, .kind-error, .kind-conflict { color: var(--hot); }
+  .kind-synced, .kind-updated, .kind-info { color: var(--ink); }
+  .composer { margin-top: 4px; }
+  .composer-grid { display: grid; grid-template-columns: 220px 1fr; gap: 12px; padding: 0 16px 16px; }
+  .banner {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: rgba(255, 93, 58, 0.12);
+    color: #ffd0c6;
+  }
+  .empty { padding: 28px 16px 36px; color: var(--muted); }
+  .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+  .foot { color: var(--faint); font-size: 13px; padding: 0 0 40px; line-height: 1.6; }
+  @media (max-width: 980px) {
+    .panes { display: flex; }
+    .layout { grid-template-columns: 1fr; }
+    .layout > * { display: none; }
+    .layout > .show { display: block; }
+    .composer-grid { grid-template-columns: 1fr; }
+    .units, .events, pre { max-height: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="kicker">systemd → init</p>
+    <h1>Unitbridge</h1>
+    <p class="lede">盯着 systemd 的 <span class="mono">.service</span> 文件，生成 OpenRC、runit、SysVinit、s6、s6-rc、dinit、GNU Shepherd 和 finit 的对应服务。源文件还在，生成的服务就留着；源文件删了，对应的服务一起删掉。本程序自己也会写成这些 init 的服务。</p>
+    <div class="stats" id="stats"></div>
+    <p class="banner" id="error" hidden></p>
+  </header>
+  <div class="panes" role="tablist">
+    <button class="tab" data-pane="units" type="button">单元</button>
+    <button class="tab" data-pane="preview" type="button">脚本</button>
+    <button class="tab" data-pane="log" type="button">记录</button>
+  </div>
+  <div class="layout">
+    <section class="panel show" id="pane-units" data-pane="units">
+      <div class="list-head">
+        <h2>单元</h2>
+        <div class="tools">
+          <button class="mini" id="sync" type="button">重新扫描</button>
+          <button class="mini" id="restore" type="button">恢复示例</button>
+        </div>
+      </div>
+      <input class="search" id="filter" type="text" placeholder="过滤名称或说明" aria-label="过滤单元">
+      <ul class="units" id="units"><li class="empty">正在读取单元…</li></ul>
+    </section>
+    <section class="panel preview" id="pane-preview" data-pane="preview">
+      <div class="preview-head">
+        <h2 id="preview-title">脚本</h2>
+        <div class="tools" id="preview-actions"></div>
+      </div>
+      <div class="tabs" id="tabs" role="tablist"></div>
+      <div id="preview-body"><p class="empty">选左边的一个单元，看它在八种 init 里变成什么。</p></div>
+    </section>
+    <aside class="panel log" id="pane-log" data-pane="log">
+      <div class="log-head"><h2>记录</h2></div>
+      <ul class="events" id="events"></ul>
+    </aside>
+  </div>
+  <section class="panel composer" id="pane-compose">
+    <div class="list-head">
+      <h2>试一份单元</h2>
+      <div class="tools">
+        <button class="ghost" id="fill" type="button">填入例子</button>
+        <button class="ghost" id="preview-btn" type="button">只预览</button>
+        <button class="solid" id="save-btn" type="button">写入沙箱</button>
+      </div>
+    </div>
+    <div class="composer-grid">
+      <input id="unit-name" type="text" value="edge-router.service" aria-label="单元文件名">
+      <textarea id="unit-body" aria-label="单元内容"></textarea>
+    </div>
+  </section>
+  <p class="foot">OpenRC 和 SysVinit 都要用 <span class="mono">/etc/init.d</span>，所以同时生成时分开存放。socket 激活、大部分 Protect* / SystemCallFilter 不会翻译。Type=notify 只有 finit 接 sd_notify，其余按普通进程监督，并在脚本里写明。</p>
+</div>
+<script>
+const TARGETS = [
+  ["source", "源文件"],
+  ["openrc", "OpenRC"],
+  ["runit", "runit"],
+  ["sysv", "SysVinit"],
+  ["s6", "s6"],
+  ["s6-rc", "s6-rc"],
+  ["dinit", "dinit"],
+  ["shepherd", "Shepherd"],
+  ["finit", "finit"],
+  ["self", "自身"]
+];
+const SAMPLE = `[Unit]
+Description=Edge router for the lab
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=edge
+ExecStart=/usr/bin/edge-router --bind 127.0.0.1:8088
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+`;
+const state = { status: null, units: [], events: [], selected: null, detail: null, target: "source", file: 0, generation: -1, pane: "units", confirm: null, filter: "" };
+
+function h(tag, props) {
+  const node = document.createElement(tag);
+  const attrs = props || {};
+  Object.keys(attrs).forEach((key) => {
+    const value = attrs[key];
+    if (key === "class") node.className = value;
+    else if (key === "text") node.textContent = value == null ? "" : String(value);
+    else if (key.startsWith("on") && typeof value === "function") node.addEventListener(key.slice(2), value);
+    else if (value === true) node.setAttribute(key, "");
+    else if (value !== false && value != null) node.setAttribute(key, String(value));
+  });
+  for (let i = 2; i < arguments.length; i++) {
+    const child = arguments[i];
+    if (child == null || child === false) continue;
+    node.append(child.nodeType ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+async function api(path, options) {
+  const response = await fetch(path, Object.assign({ headers: { "Content-Type": "application/json", "Accept": "application/json" } }, options || {}));
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "请求失败");
+  return data;
+}
+
+function showError(error) {
+  const box = document.getElementById("error");
+  if (!error) { box.hidden = true; box.textContent = ""; return; }
+  box.hidden = false;
+  box.textContent = error.message || String(error);
+}
+
+function labelState(value) {
+  return { synced: "已同步", unchanged: "已同步", updated: "已更新", skipped: "跳过", conflict: "冲突", error: "出错", preview: "预览", template: "模板" }[value] || value || "";
+}
+
+function renderStatus() {
+  const status = state.status;
+  const box = document.getElementById("stats");
+  box.replaceChildren();
+  if (!status) return;
+  const mode = status.sandbox ? "沙箱" : status.mode === "system" ? "系统目录" : "暂存目录";
+  const bits = [
+    [mode, true],
+    ["pid 1 " + (status.pid1 || "未知"), false],
+    ["已同步 " + status.synced, false],
+    ["跳过 " + status.skipped, false],
+    [status.watching ? "正在监听" : "未监听", status.watching]
+  ];
+  if (status.conflicts) bits.push(["冲突 " + status.conflicts, false]);
+  bits.forEach(([text, live]) => {
+    const pill = h("span", { class: live ? "pill live" : "pill", text: text });
+    box.append(pill);
+  });
+  document.getElementById("restore").hidden = !status.sandbox;
+  document.getElementById("save-btn").hidden = !status.sandbox;
+}
+
+function renderUnits() {
+  const list = document.getElementById("units");
+  const query = state.filter.trim().toLowerCase();
+  list.replaceChildren();
+  const self = h("button", {
+    class: "self-row" + (state.selected === "__self__" ? " active" : ""),
+    type: "button",
+    onclick: () => selectSelf()
+  });
+  self.append(h("strong", { text: "unitbridge 自身" }), h("span", { class: "badge", text: state.status && state.status.selfInstalled ? "已安装" : "未安装" }));
+  self.append(h("small", { text: "八种 init 各自一份服务定义。源单元删了不会动这一份。" }));
+  list.append(h("li", {}, self));
+  state.units.filter((unit) => {
+    if (!query) return true;
+    return (unit.id + " " + (unit.description || "") + " " + (unit.serviceName || "")).toLowerCase().includes(query);
+  }).forEach((unit) => {
+    const row = h("li");
+    const button = h("button", {
+      class: "unit" + (state.selected === unit.id ? " active" : ""),
+      type: "button",
+      onclick: () => selectUnit(unit.id)
+    });
+    const badgeClass = unit.state === "conflict" || unit.state === "error" ? "badge bad" : unit.state === "skipped" ? "badge skip" : "badge ok";
+    button.append(h("strong", { text: unit.id, title: unit.id }), h("span", { class: badgeClass, text: labelState(unit.state) }));
+    button.append(h("small", { text: unit.description || unit.message || "" }));
+    row.append(button);
+    if (state.status && state.status.sandbox && state.confirm === unit.id) {
+      row.append(h("div", { class: "confirm open" },
+        h("button", { class: "danger", type: "button", text: "确认删除", onclick: () => removeUnit(unit.id) }),
+        h("button", { class: "ghost", type: "button", text: "取消", onclick: () => { state.confirm = null; renderUnits(); } })
+      ));
+    } else if (state.status && state.status.sandbox) {
+      row.append(h("div", { class: "confirm" },
+        h("button", { class: "mini", type: "button", text: "删除", onclick: () => { state.confirm = unit.id; renderUnits(); } })
+      ));
+    }
+    list.append(row);
+  });
+}
+
+function filesFor(detail, target) {
+  if (!detail) return [];
+  if (target === "source") return [{ path: detail.source || "源文件", content: detail.sourceText || "", symlink: false }];
+  return (detail.files || []).filter((file) => file.target === target);
+}
+
+function renderPreview() {
+  const detail = state.detail;
+  const body = document.getElementById("preview-body");
+  const tabs = document.getElementById("tabs");
+  const actions = document.getElementById("preview-actions");
+  const title = document.getElementById("preview-title");
+  tabs.replaceChildren();
+  actions.replaceChildren();
+  if (!detail) {
+    title.textContent = "脚本";
+    body.replaceChildren(h("p", { class: "empty", text: "选左边的一个单元，看它在八种 init 里变成什么。" }));
+    return;
+  }
+  title.textContent = detail.id === "unitbridge.service" ? "unitbridge 自身" : detail.id;
+  if (detail.state === "preview") actions.append(h("span", { class: "badge", text: "未写入" }));
+  if (detail.id === "unitbridge.service" && state.status && state.status.sandbox) {
+    actions.append(h("button", { class: "mini", type: "button", text: "重新安装", onclick: () => api("/api/self/install", { method: "POST", body: "{}" }).then(() => selectSelf()).catch(showError) }));
+    actions.append(h("button", { class: "danger", type: "button", text: "卸下自身", onclick: () => api("/api/self/uninstall", { method: "POST", body: "{}" }).then(() => refresh(true).then(() => selectSelf())).catch(showError) }));
+  }
+  const available = TARGETS.filter(([key]) => key === "source" || filesFor(detail, key).length);
+  if (!available.some(([key]) => key === state.target)) state.target = available.length ? available[0][0] : "source";
+  available.forEach(([key, label]) => {
+    tabs.append(h("button", {
+      class: "tab",
+      type: "button",
+      role: "tab",
+      "aria-selected": state.target === key ? "true" : "false",
+      text: label,
+      onclick: () => { state.target = key; state.file = 0; renderPreview(); }
+    }));
+  });
+  const files = filesFor(detail, state.target);
+  if (state.file >= files.length) state.file = 0;
+  body.replaceChildren();
+  const summary = detail.summary || {};
+  const bits = [summary.serviceName, summary.type, summary.user ? "用户 " + summary.user : "", detail.enabled ? "会启用" : "不启用"].filter(Boolean);
+  if (bits.length) body.append(h("p", { class: "meta", text: bits.join(" · ") }));
+  if (detail.message && detail.state !== "unchanged") body.append(h("p", { class: "meta", text: detail.message }));
+  if (detail.warnings && detail.warnings.length) {
+    const box = h("div", { class: "warns" });
+    detail.warnings.forEach((warning) => box.append(h("p", { text: warning })));
+    body.append(box);
+  }
+  if (!files.length) {
+    body.append(h("p", { class: "empty", text: "这一档没有生成文件。" }));
+    return;
+  }
+  const current = files[state.file];
+  const bar = h("div", { class: "codebar" });
+  if (files.length > 1) {
+    const select = h("select", { class: "filepick", "aria-label": "选择文件", onchange: (event) => { state.file = Number(event.target.value); renderPreview(); } });
+    files.forEach((file, index) => select.append(h("option", { value: String(index), text: file.path, selected: index === state.file })));
+    bar.append(select);
+  } else {
+    bar.append(h("span", { class: "path", text: current.path || "" }));
+  }
+  bar.append(h("button", { class: "mini", type: "button", text: "复制", onclick: () => copyText(current.content || "") }));
+  body.append(bar);
+  body.append(h("pre", { text: current.content || "" }));
+}
+
+function renderEvents() {
+  const list = document.getElementById("events");
+  list.replaceChildren();
+  if (!state.events.length) {
+    list.append(h("li", {}, h("span", { text: "还没有同步记录。" })));
+    return;
+  }
+  state.events.slice().reverse().forEach((event) => {
+    list.append(h("li", { class: "kind-" + (event.kind || "info") }, h("time", { text: event.time || "" }), event.message || ""));
+  });
+}
+
+function setPane(name) {
+  state.pane = name;
+  document.querySelectorAll("[data-pane]").forEach((node) => {
+    if (node.classList.contains("tab")) node.setAttribute("aria-selected", node.dataset.pane === name ? "true" : "false");
+    if (node.id && node.id.startsWith("pane-")) node.classList.toggle("show", node.dataset.pane === name);
+  });
+}
+
+async function refresh(force) {
+  const status = await api("/api/status");
+  const events = await api("/api/events");
+  state.status = status;
+  state.events = events.events || [];
+  renderStatus();
+  renderEvents();
+  if (force || status.generation !== state.generation) {
+    state.generation = status.generation;
+    const payload = await api("/api/units");
+    state.units = payload.units || [];
+    renderUnits();
+    if (state.selected === "__self__") await selectSelf();
+    else if (state.selected && state.selected !== "__preview__") await selectUnit(state.selected, true);
+    else renderPreview();
+  }
+}
+
+async function selectUnit(id, keepPane) {
+  state.selected = id;
+  state.confirm = null;
+  const detail = await api("/api/units/" + encodeURIComponent(id));
+  state.detail = detail;
+  if (!keepPane) state.target = detail.files && detail.files.length ? "openrc" : "source";
+  renderUnits();
+  renderPreview();
+  if (window.matchMedia("(max-width: 980px)").matches) setPane("preview");
+}
+
+async function selectSelf() {
+  state.selected = "__self__";
+  const payload = await api("/api/self");
+  state.detail = {
+    id: "unitbridge.service",
+    state: payload.installed ? "synced" : "skipped",
+    message: payload.installed ? "这些文件会随 unitbridge install 写进目标机器。" : "还没安装。",
+    enabled: true,
+    warnings: [],
+    source: "unitbridge 自己",
+    sourceText: "这个服务不是从 systemd 单元翻译的。\n启动命令是 unitbridge daemon。\n源单元被删除时，不会删掉这一份。",
+    summary: { serviceName: "unitbridge", type: "simple", user: "", description: payload.description },
+    files: payload.files || []
+  };
+  state.target = "openrc";
+  renderUnits();
+  renderPreview();
+  if (window.matchMedia("(max-width: 980px)").matches) setPane("preview");
+}
+
+async function removeUnit(id) {
+  await api("/api/units/" + encodeURIComponent(id), { method: "DELETE" });
+  state.confirm = null;
+  if (state.selected === id) { state.selected = null; state.detail = null; }
+  await refresh(true);
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (error) { showError(error); }
+}
+
+document.getElementById("filter").addEventListener("input", (event) => { state.filter = event.target.value; renderUnits(); });
+document.getElementById("sync").addEventListener("click", () => api("/api/sync", { method: "POST" }).then(() => refresh(true)).catch(showError));
+document.getElementById("restore").addEventListener("click", () => api("/api/examples/restore", { method: "POST", body: "{}" }).then(() => refresh(true)).catch(showError));
+document.getElementById("fill").addEventListener("click", () => { document.getElementById("unit-body").value = SAMPLE; document.getElementById("unit-name").value = "edge-router.service"; });
+document.getElementById("preview-btn").addEventListener("click", async () => {
+  try {
+    state.detail = await api("/api/preview", { method: "POST", body: JSON.stringify({ name: document.getElementById("unit-name").value, content: document.getElementById("unit-body").value }) });
+    state.selected = "__preview__";
+    state.target = "openrc";
+    renderPreview();
+    if (window.matchMedia("(max-width: 980px)").matches) setPane("preview");
+    showError(null);
+  } catch (error) { showError(error); }
+});
+document.getElementById("save-btn").addEventListener("click", async () => {
+  try {
+    const name = document.getElementById("unit-name").value;
+    await api("/api/units", { method: "POST", body: JSON.stringify({ name: name, content: document.getElementById("unit-body").value }) });
+    state.selected = name;
+    await refresh(true);
+    await selectUnit(name);
+    showError(null);
+  } catch (error) { showError(error); }
+});
+document.querySelectorAll(".panes .tab").forEach((button) => button.addEventListener("click", () => setPane(button.dataset.pane)));
+document.getElementById("unit-body").value = SAMPLE;
+setPane("units");
+refresh(true).catch(showError);
+setInterval(() => refresh(false).catch(showError), 2000);
+</script>
+</body>
+</html>

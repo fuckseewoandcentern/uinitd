@@ -1,0 +1,17 @@
+[Unit]
+Description=Host metrics agent
+After=network.target
+
+[Service]
+Type=forking
+PIDFile=/run/metrics-agent.pid
+User=metrics
+Group=metrics
+LimitNOFILE=65536
+Nice=10
+ExecStart=/usr/bin/metrics-agent --daemon --config /etc/metrics-agent.conf
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
