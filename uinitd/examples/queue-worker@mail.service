@@ -1,0 +1,14 @@
+[Unit]
+Description=Mail queue worker
+After=network.target
+
+[Service]
+Type=simple
+User=queue
+WorkingDirectory=/var/spool/mail
+ExecStart=/usr/bin/queue-worker --name %i --queue /var/spool/%I
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

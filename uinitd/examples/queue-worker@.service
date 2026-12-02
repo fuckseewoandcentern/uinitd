@@ -1,0 +1,10 @@
+[Unit]
+Description=Queue worker template for %i
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/queue-worker --name %i
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
